@@ -8,9 +8,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local localPlayer = Players.LocalPlayer
 local mouse = localPlayer:GetMouse()
-local Camera = Workspace.CurrentCamera
 
--- Setup Humanoid & SimulationRadius
 local function setupHumanoid(character)
 	local humanoid = character:WaitForChild("Humanoid")
 	humanoid:SetStateEnabled(Enum.HumanoidStateType.Ragdoll, false)
@@ -28,7 +26,6 @@ elseif type(setsimulationradius) == "function" then
 	pcall(function() setsimulationradius(math.huge) end)
 end
 
--- Normalize ItemFolder for Piggy features
 local itemFolder = Workspace:FindFirstChild("ItemFolder") or Workspace:FindFirstChild("ItemFolder1")
 if not itemFolder then
 	for _, child in pairs(Workspace:GetChildren()) do
@@ -42,11 +39,10 @@ if itemFolder then
 	itemFolder.Name = "ItemFolder1"
 end
 
--- Create WindUI Window
 local Window = WindUI:CreateWindow({
 	Title = "Boost Hub",
 	Icon = "rocket",
-	Author = "Control Bots | Boost Hub Utilities",
+	Author = "v 1.0.1 | made by xeavz",
 	Folder = "BoostHub_ControlBots",
 	Size = UDim2.fromOffset(580, 460),
 	Theme = "Dark",
@@ -62,21 +58,19 @@ local TrollingTab = Window:Tab({ Title = "Trolling", Icon = "flame" })
 local QuestsTab = Window:Tab({ Title = "Quests & Skins", Icon = "trophy" })
 local FarmTab = Window:Tab({ Title = "Farming & Items", Icon = "package" })
 
--- ==========================================
--- CONTROL TAB (Custom WindUI Bot Controller - Mobile & PC)
--- ==========================================
 local selectedNPC = nil
 local npcMap = {}
 local viewingNPC = nil
 local controllingNPC = false
 local controlledModel = nil
-local dummyModel = nil
 local jumpGui = nil
 
+local UNDERGROUND_OFFSET = 7
 local originalProps = {}
+local savedCharParts = {}
 local originalCFrame = nil
 local physicsConn = nil
-local dummyDiedConn = nil
+local npcDiedConn = nil
 local clientHealthConn = nil
 local clickToControlEnabled = false
 
@@ -101,14 +95,57 @@ local function saveOriginalProp(inst, prop, val)
 	end
 end
 
+local function setOwnCharacterHidden(hidden)
+	local char = getOwnCharacter()
+	if not char then return end
+	if hidden then
+		table.clear(savedCharParts)
+		for _, inst in ipairs(char:GetDescendants()) do
+			pcall(function()
+				if inst:IsA("BasePart") then
+					savedCharParts[inst] = { inst.Transparency, inst.CanCollide, inst.CanTouch }
+					inst.Transparency = 1
+					inst.CanCollide = false
+					inst.CanTouch = false
+				elseif inst:IsA("Decal") or inst:IsA("Texture") then
+					savedCharParts[inst] = { inst.Transparency }
+					inst.Transparency = 1
+				elseif inst:IsA("BillboardGui") or inst:IsA("SurfaceGui") then
+					savedCharParts[inst] = { inst.Enabled }
+					inst.Enabled = false
+				end
+			end)
+		end
+	else
+		for inst, data in pairs(savedCharParts) do
+			if inst and inst.Parent then
+				pcall(function()
+					if inst:IsA("BasePart") then
+						inst.Transparency = data[1]
+						inst.CanCollide = data[2]
+						inst.CanTouch = data[3]
+					elseif inst:IsA("Decal") or inst:IsA("Texture") then
+						inst.Transparency = data[1]
+					elseif inst:IsA("BillboardGui") or inst:IsA("SurfaceGui") then
+						inst.Enabled = data[1]
+					end
+				end)
+			end
+		end
+		table.clear(savedCharParts)
+		for _, part in ipairs(char:GetDescendants()) do
+			if part:IsA("BasePart") then
+				part.CanCollide = true
+				part.CanTouch = true
+			end
+		end
+	end
+end
+
 local function resetCameraToPlayer()
 	local char = getOwnCharacter()
 	local hum = getOwnHumanoid()
 	local hrp = getOwnRootPart()
-
-	if char then
-		localPlayer.Character = char
-	end
 
 	local cam = Workspace.CurrentCamera
 	if not cam then
@@ -117,10 +154,11 @@ local function resetCameraToPlayer()
 	if not cam then return end
 
 	cam.CameraType = Enum.CameraType.Custom
-	if hum then
+	if hum and hum.Parent then
 		hum.PlatformStand = false
+		hum.AutoRotate = true
 		cam.CameraSubject = hum
-	elseif hrp then
+	elseif hrp and hrp.Parent then
 		cam.CameraSubject = hrp
 	elseif char then
 		local fallbackHum = char:FindFirstChildOfClass("Humanoid")
@@ -133,18 +171,8 @@ end
 local function forceCameraSnapBack()
 	for _, delayTime in ipairs({ 0, 0.03, 0.1, 0.25, 0.5 }) do
 		task.delay(delayTime, function()
-			if controllingNPC then return end
+			if controllingNPC or viewingNPC then return end
 			resetCameraToPlayer()
-			local cam = Workspace.CurrentCamera
-			local hum = getOwnHumanoid()
-			local hrp = getOwnRootPart()
-			if cam and hum and cam.CameraSubject ~= hum then
-				cam.CameraType = Enum.CameraType.Custom
-				cam.CameraSubject = hum
-			elseif cam and hrp and cam.CameraSubject ~= hrp then
-				cam.CameraType = Enum.CameraType.Custom
-				cam.CameraSubject = hrp
-			end
 		end)
 	end
 end
@@ -157,53 +185,21 @@ local function setCameraSubject(subject)
 	end
 end
 
--- Create persistent AlignPosition / AlignOrientation instances
-local dummyAttachment = Instance.new("Attachment")
-local npcAttachment = Instance.new("Attachment")
-
-local clientHighlight = Instance.new("Highlight")
-clientHighlight.FillTransparency = 1
-clientHighlight.OutlineColor = Color3.fromRGB(75, 150, 255)
-clientHighlight.Enabled = false
-
 local npcHighlight = Instance.new("Highlight")
 npcHighlight.FillTransparency = 1
 npcHighlight.OutlineColor = Color3.fromRGB(255, 65, 65)
 npcHighlight.Enabled = false
 
-local dummyHighlight = Instance.new("Highlight")
-dummyHighlight.FillTransparency = 1
-dummyHighlight.OutlineColor = Color3.fromRGB(160, 75, 255)
-dummyHighlight.Enabled = false
-
-local npcAlignPos = Instance.new("AlignPosition")
-npcAlignPos.ApplyAtCenterOfMass = false
-npcAlignPos.Attachment0 = npcAttachment
-npcAlignPos.Attachment1 = dummyAttachment
-npcAlignPos.MaxForce = math.huge
-npcAlignPos.Responsiveness = 200
-npcAlignPos.Enabled = false
-npcAlignPos.Parent = Workspace
-
-local npcAlignOri = Instance.new("AlignOrientation")
-npcAlignOri.Attachment0 = npcAttachment
-npcAlignOri.Attachment1 = dummyAttachment
-npcAlignOri.MaxTorque = math.huge
-npcAlignOri.Responsiveness = 200
-npcAlignOri.Enabled = false
-npcAlignOri.Parent = Workspace
-
--- Mobile & PC JUMP UI Button
 local function triggerBotJump()
-	if not controllingNPC or not dummyModel then return end
-	local dHum = dummyModel:FindFirstChildOfClass("Humanoid")
-	local dRoot = dummyModel:FindFirstChild("HumanoidRootPart")
-	if dHum and dHum.Health > 0 then
-		dHum.Jump = true
-		dHum:ChangeState(Enum.HumanoidStateType.Jumping)
-		if dRoot and dRoot.AssemblyLinearVelocity.Y < 5 then
-			local vel = dRoot.AssemblyLinearVelocity
-			dRoot.AssemblyLinearVelocity = Vector3.new(vel.X, dHum.JumpPower > 0 and dHum.JumpPower or 50, vel.Z)
+	if not controllingNPC or not controlledModel then return end
+	local npcHum = controlledModel:FindFirstChildOfClass("Humanoid")
+	local npcRoot = npcHum and (npcHum.RootPart or controlledModel:FindFirstChild("HumanoidRootPart"))
+	if npcHum and npcHum.Health > 0 then
+		npcHum.Jump = true
+		npcHum:ChangeState(Enum.HumanoidStateType.Jumping)
+		if npcRoot and npcRoot.AssemblyLinearVelocity.Y < 5 then
+			local vel = npcRoot.AssemblyLinearVelocity
+			npcRoot.AssemblyLinearVelocity = Vector3.new(vel.X, npcHum.JumpPower > 0 and npcHum.JumpPower or 50, vel.Z)
 		end
 	end
 end
@@ -265,49 +261,21 @@ local function stopControlling(restorePos)
 		physicsConn:Disconnect()
 		physicsConn = nil
 	end
-	if dummyDiedConn then
-		dummyDiedConn:Disconnect()
-		dummyDiedConn = nil
+	if npcDiedConn then
+		npcDiedConn:Disconnect()
+		npcDiedConn = nil
 	end
 	if clientHealthConn then
 		clientHealthConn:Disconnect()
 		clientHealthConn = nil
 	end
 
-	npcAlignPos.Enabled = false
-	npcAlignOri.Enabled = false
-
-	dummyAttachment.Parent = nil
-	npcAttachment.Parent = nil
-
 	npcHighlight.Enabled = false
 	npcHighlight.Adornee = nil
 	npcHighlight.Parent = nil
 
-	dummyHighlight.Enabled = false
-	dummyHighlight.Adornee = nil
-	dummyHighlight.Parent = nil
-
-	clientHighlight.Enabled = false
-	clientHighlight.Adornee = nil
-	clientHighlight.Parent = nil
-
 	if jumpGui then
 		jumpGui.Enabled = false
-	end
-
-	-- Destroy dummy clone BEFORE resetting LocalPlayer.Character so camera & character never stay bound to clone
-	if dummyModel then
-		dummyModel:Destroy()
-		dummyModel = nil
-	end
-
-	local char = getOwnCharacter()
-	local hum = getOwnHumanoid()
-	local hrp = getOwnRootPart()
-
-	if char then
-		localPlayer.Character = char
 	end
 
 	for inst, props in pairs(originalProps) do
@@ -319,20 +287,26 @@ local function stopControlling(restorePos)
 		originalProps[inst] = nil
 	end
 
-	if hum and hum.Health > 0 then
+	local char = getOwnCharacter()
+	local hum = getOwnHumanoid()
+	local hrp = getOwnRootPart()
+
+	setOwnCharacterHidden(false)
+
+	if hum then
 		hum.PlatformStand = false
-		if restorePos and originalCFrame and hrp and hrp.Parent then
-			hrp.Anchored = false
-			hrp.AssemblyLinearVelocity = Vector3.zero
-			hrp.CFrame = originalCFrame
-		end
-		if char then
-			for _, part in ipairs(char:GetDescendants()) do
-				if part:IsA("BasePart") then
-					part.CanCollide = true
-					part.CanTouch = true
-				end
-			end
+		hum.AutoRotate = true
+		hum:ChangeState(Enum.HumanoidStateType.GettingUp)
+	end
+
+	if hrp and hrp.Parent then
+		hrp.Anchored = false
+		hrp.AssemblyLinearVelocity = Vector3.zero
+		hrp.AssemblyAngularVelocity = Vector3.zero
+		if restorePos and originalCFrame then
+			hrp.CFrame = originalCFrame + Vector3.new(0, 2, 0)
+		else
+			hrp.CFrame = hrp.CFrame + Vector3.new(0, UNDERGROUND_OFFSET + 3, 0)
 		end
 	end
 	originalCFrame = nil
@@ -358,12 +332,10 @@ local function startControlling(npcModel)
 	if not (npcHum and npcRoot and char and hum and hrp) then return end
 	if Players:GetPlayerFromCharacter(npcModel) or npcModel == char then return end
 
-	-- Stop spectating if active
 	viewingNPC = nil
 	controlledModel = npcModel
 	originalCFrame = hrp.CFrame
 
-	-- Keep the actual NPC able to move and rotate freely while following the clone
 	saveOriginalProp(npcHum, "WalkSpeed", npcHum.WalkSpeed)
 	saveOriginalProp(npcHum, "AutoRotate", npcHum.AutoRotate)
 	saveOriginalProp(npcHum, "PlatformStand", npcHum.PlatformStand)
@@ -384,97 +356,46 @@ local function startControlling(npcModel)
 		end
 	end
 
-	-- Anchor/keep local character safely at its starting spot so it doesn't drift away
-	clientHighlight.Adornee = char
-	clientHighlight.Parent = char
-	clientHighlight.Enabled = true
 	saveOriginalProp(hrp, "Anchored", hrp.Anchored)
-	hrp.AssemblyLinearVelocity = Vector3.zero
+	saveOriginalProp(hum, "PlatformStand", hum.PlatformStand)
+	saveOriginalProp(hum, "AutoRotate", hum.AutoRotate)
+
+	setOwnCharacterHidden(true)
 	hrp.Anchored = true
-	hum.PlatformStand = false
-
-	for _, part in ipairs(char:GetDescendants()) do
-		if part:IsA("BasePart") then
-			part.CanCollide = true
-			part.CanTouch = true
-		end
-	end
-
-	-- Build controllable clone dummy starting at the NPC's current position
-	local clone = npcModel:Clone()
-	clone.Name = npcModel.Name .. "_ControllerDummy"
-	local cloneHum = clone:FindFirstChildOfClass("Humanoid")
-	local cloneRoot = clone:FindFirstChild(npcRoot.Name) or clone:FindFirstChild("HumanoidRootPart")
-
-	if not (cloneHum and cloneRoot) then
-		clone:Destroy()
-		stopControlling(true)
-		return
-	end
-
-	clone:PivotTo(npcRoot.CFrame)
-
-	-- Ensure clone can walk and jump smoothly on both PC and Mobile
-	cloneHum.WalkSpeed = (originalProps[npcHum] and originalProps[npcHum].WalkSpeed and originalProps[npcHum].WalkSpeed > 0) and originalProps[npcHum].WalkSpeed or 16
-	cloneHum.JumpPower = (npcHum.JumpPower and npcHum.JumpPower > 0) and npcHum.JumpPower or 50
-	cloneHum.UseJumpPower = true
-	cloneHum.PlatformStand = false
-	cloneHum.AutoRotate = true
-	cloneHum:SetStateEnabled(Enum.HumanoidStateType.Jumping, true)
-	cloneHum:SetStateEnabled(Enum.HumanoidStateType.Freefall, true)
-
-	for _, desc in ipairs(clone:GetDescendants()) do
-		if desc:IsA("Light") or desc:IsA("Sound") or desc:IsA("Script") or desc:IsA("LocalScript") then
-			desc:Destroy()
-		elseif desc:IsA("BasePart") then
-			desc.Transparency = 0.92
-			desc.CanCollide = true
-			desc.CanTouch = false
-			desc.Anchored = false
-		end
-	end
-	cloneRoot.CanCollide = true
-
-	dummyModel = clone
-	clone.Parent = Workspace
-
-	dummyAttachment.Parent = cloneRoot
-	npcAttachment.Parent = npcRoot
+	hrp.AssemblyLinearVelocity = Vector3.zero
+	hrp.AssemblyAngularVelocity = Vector3.zero
+	hrp.CFrame = CFrame.new(npcRoot.Position - Vector3.new(0, UNDERGROUND_OFFSET, 0))
+	hum.PlatformStand = true
+	hum.AutoRotate = false
 
 	npcHighlight.Adornee = npcModel
 	npcHighlight.Parent = npcModel
 	npcHighlight.Enabled = true
 
-	dummyHighlight.Adornee = clone
-	dummyHighlight.Parent = clone
-	dummyHighlight.Enabled = true
-
-	dummyDiedConn = cloneHum.Died:Once(function()
+	npcDiedConn = npcHum.Died:Once(function()
 		if controllingNPC then
 			stopControlling(true)
 		end
 	end)
 
 	local function keepAlive()
-		if controllingNPC and hum and cloneHum then
-			cloneHum.MaxHealth = math.huge
-			cloneHum.Health = math.huge
-			hum.Health = math.huge
+		if controllingNPC and hum then
+			hum.Health = hum.MaxHealth
 		end
 	end
 	clientHealthConn = hum.Changed:Connect(keepAlive)
 	keepAlive()
 
-	-- Show JUMP UI button whenever controlling
 	local gui = ensureJumpGui()
 	gui.Enabled = true
 
-	setCameraSubject(cloneHum)
-	localPlayer.Character = clone
-
-	npcAlignPos.Enabled = true
-	npcAlignOri.Enabled = true
+	setCameraSubject(npcHum)
 	controllingNPC = true
+
+	local controlModule
+	pcall(function()
+		controlModule = require(localPlayer.PlayerScripts:WaitForChild("PlayerModule"):WaitForChild("ControlModule"))
+	end)
 
 	physicsConn = RunService.Heartbeat:Connect(function()
 		if not controllingNPC then return end
@@ -483,7 +404,7 @@ local function startControlling(npcModel)
 		local curHrp = getOwnRootPart()
 		local curHum = getOwnHumanoid()
 
-		if not npcRoot or not npcRoot.Parent or not cloneRoot or not cloneRoot.Parent or not curHrp or not curHrp.Parent or not curHum or curHum.Health <= 0 then
+		if not npcModel or not npcModel.Parent or not npcRoot or not npcRoot.Parent or not npcHum or npcHum.Health <= 0 or not curChar or not curHrp or not curHrp.Parent or not curHum or curHum.Health <= 0 then
 			stopControlling(true)
 			return
 		end
@@ -494,41 +415,60 @@ local function startControlling(npcModel)
 			pcall(function() setsimulationradius(math.huge) end)
 		end
 
-		-- Keep real NPC unanchored and able to move toward the clone
-		if npcHum and npcHum.Parent then
-			if npcHum.PlatformStand then
-				npcHum.PlatformStand = false
+		local cam = Workspace.CurrentCamera
+		if cam and cam.CameraSubject ~= npcHum then
+			cam.CameraType = Enum.CameraType.Custom
+			cam.CameraSubject = npcHum
+		end
+
+		-- Teleport actual player character ~7 studs directly under the NPC to claim network ownership
+		curHum.PlatformStand = true
+		curHrp.Anchored = true
+		curHrp.AssemblyLinearVelocity = Vector3.zero
+		curHrp.AssemblyAngularVelocity = Vector3.zero
+		curHrp.CFrame = CFrame.new(npcRoot.Position - Vector3.new(0, UNDERGROUND_OFFSET, 0)) * (npcRoot.CFrame - npcRoot.Position)
+
+		-- Drive the real NPC directly using camera-relative movement input (PC & Mobile)
+		local moveVec = Vector3.zero
+		if controlModule then
+			local ok, rawVec = pcall(function() return controlModule:GetMoveVector() end)
+			if ok and rawVec then
+				moveVec = rawVec
 			end
+		end
+
+		if cam then
+			local look = cam.CFrame.LookVector
+			local right = cam.CFrame.RightVector
+			local flatLook = Vector3.new(look.X, 0, look.Z)
+			local flatRight = Vector3.new(right.X, 0, right.Z)
+			flatLook = flatLook.Magnitude > 0 and flatLook.Unit or Vector3.new(0, 0, -1)
+			flatRight = flatRight.Magnitude > 0 and flatRight.Unit or Vector3.new(1, 0, 0)
+
+			local worldDir = (flatRight * moveVec.X) - (flatLook * moveVec.Z)
+			npcHum.PlatformStand = false
+			npcHum.AutoRotate = true
 			if not npcHum.WalkSpeed or npcHum.WalkSpeed <= 0 then
 				npcHum.WalkSpeed = (originalProps[npcHum] and originalProps[npcHum].WalkSpeed and originalProps[npcHum].WalkSpeed > 0) and originalProps[npcHum].WalkSpeed or 16
 			end
-			npcHum.AutoRotate = true
-			npcHum:MoveTo(cloneRoot.Position)
-		end
 
-		-- Keep real NPC parts unanchored so AlignPosition / AlignOrientation pulls NPC to clone
-		if npcModel then
-			for _, part in ipairs(npcModel:GetChildren()) do
-				if part:IsA("BasePart") then
-					if part.Anchored then
-						saveOriginalProp(part, "Anchored", true)
-						part.Anchored = false
-					end
-					if part.CanCollide then
-						saveOriginalProp(part, "CanCollide", true)
-						part.CanCollide = false
-					end
-				end
+			if worldDir.Magnitude > 0.05 then
+				local unitDir = worldDir.Unit
+				npcHum:Move(unitDir, false)
+				npcHum:MoveTo(npcRoot.Position + unitDir * 8)
+				npcRoot.CFrame = CFrame.lookAt(npcRoot.Position, npcRoot.Position + unitDir)
+			else
+				npcHum:Move(Vector3.zero, false)
+				npcHum:MoveTo(npcRoot.Position)
 			end
 		end
 	end)
 end
 
--- Gather all valid NPCs/Bots in Workspace
 local function getNPCList()
 	local names, map = {}, {}
 	for _, inst in ipairs(Workspace:GetDescendants()) do
-		if inst:IsA("Model") and not Players:GetPlayerFromCharacter(inst) and inst ~= dummyModel then
+		if inst:IsA("Model") and not Players:GetPlayerFromCharacter(inst) then
 			local hum = inst:FindFirstChildOfClass("Humanoid")
 			local root = hum and (hum.RootPart or inst:FindFirstChild("HumanoidRootPart"))
 			if hum and hum.Health > 0 and root then
@@ -552,6 +492,7 @@ npcMap = initialMap
 
 local NPCDropdown = ControlTab:Dropdown({
 	Title = "Select Bot / NPC",
+	Desc = "Browse all active Piggy bots and NPC models currently spawned in the map. This dropdown automatically scans and refreshes every 5 seconds so newly spawned bots always appear.",
 	Values = initialNames,
 	Multi = false,
 	AllowNone = true,
@@ -561,7 +502,6 @@ local NPCDropdown = ControlTab:Dropdown({
 	end,
 })
 
--- Auto-refresh NPC list every 5 seconds
 task.spawn(function()
 	while true do
 		task.wait(5)
@@ -582,49 +522,53 @@ end)
 
 ControlTab:Button({
 	Title = "Control / Release Bot",
+	Desc = "Take direct control of the selected Piggy bot or NPC by positioning your actual character 7 studs safely underneath it for network ownership. Press again to cleanly release control, teleport back to your original spot, and snap your camera back to your character.",
 	Callback = function()
 		if controllingNPC then
 			stopControlling(true)
-			WindUI:Notify({ Title = "Bot Controller", Content = "Released bot control.", Duration = 2.5 , Icon = "rocket" })
+			WindUI:Notify({ Title = "Bot Controller", Content = "Released bot control and restored your camera.", Duration = 2.5, Icon = "rocket" })
 			return
 		end
 		if not selectedNPC or not selectedNPC.Parent then
-			WindUI:Notify({ Title = "Bot Controller", Content = "Select a bot from the dropdown or tap one first.", Duration = 3 , Icon = "rocket" })
+			WindUI:Notify({ Title = "Bot Controller", Content = "Select a bot from the dropdown or tap one first.", Duration = 3, Icon = "rocket" })
 			return
 		end
 		startControlling(selectedNPC)
-		WindUI:Notify({ Title = "Bot Controller", Content = "Now controlling " .. selectedNPC.Name .. "!", Duration = 3 , Icon = "rocket" })
+		WindUI:Notify({ Title = "Bot Controller", Content = "Now controlling " .. selectedNPC.Name .. "!", Duration = 3, Icon = "rocket" })
 	end,
 })
 
 ControlTab:Button({
 	Title = "View / Unview Bot",
+	Desc = "Attach your camera directly to the selected Piggy bot or NPC to spectate its movement around the map without moving your character. Click again to detach and snap your camera right back to your own player.",
 	Callback = function()
 		if controllingNPC then
-			WindUI:Notify({ Title = "Bot Controller", Content = "Release bot control before viewing.", Duration = 3 , Icon = "rocket" })
+			WindUI:Notify({ Title = "Bot Controller", Content = "Release bot control before viewing.", Duration = 3, Icon = "rocket" })
 			return
 		end
 		if viewingNPC then
 			viewingNPC = nil
 			resetCameraToPlayer()
-			WindUI:Notify({ Title = "Bot Controller", Content = "Camera returned to your character.", Duration = 2.5 , Icon = "rocket" })
+			forceCameraSnapBack()
+			WindUI:Notify({ Title = "Bot Controller", Content = "Camera returned to your character.", Duration = 2.5, Icon = "rocket" })
 			return
 		end
 		if not selectedNPC or not selectedNPC.Parent then
-			WindUI:Notify({ Title = "Bot Controller", Content = "Select a bot from the dropdown first.", Duration = 3 , Icon = "rocket" })
+			WindUI:Notify({ Title = "Bot Controller", Content = "Select a bot from the dropdown first.", Duration = 3, Icon = "rocket" })
 			return
 		end
 		local hum = selectedNPC:FindFirstChildOfClass("Humanoid")
 		if hum then
 			viewingNPC = selectedNPC
 			setCameraSubject(hum)
-			WindUI:Notify({ Title = "Bot Controller", Content = "Viewing " .. selectedNPC.Name .. ". Click again to unview.", Duration = 3 , Icon = "rocket" })
+			WindUI:Notify({ Title = "Bot Controller", Content = "Viewing " .. selectedNPC.Name .. ". Click again to unview.", Duration = 3, Icon = "rocket" })
 		end
 	end,
 })
 
 ControlTab:Toggle({
 	Title = "Click / Tap Bot in World to Control",
+	Desc = "Enable quick world selection so you can click with your mouse on PC or tap directly on any Piggy bot or NPC in 3D space to immediately take control of it without searching through the dropdown list.",
 	Value = false,
 	Callback = function(Value)
 		clickToControlEnabled = Value
@@ -639,22 +583,20 @@ mouse.Button1Down:Connect(function()
 	local model = target
 	while model and model ~= Workspace do
 		local hum = model:FindFirstChildOfClass("Humanoid")
-		if hum and (hum.RootPart or model:FindFirstChild("HumanoidRootPart")) and not Players:GetPlayerFromCharacter(model) and model ~= dummyModel then
+		if hum and (hum.RootPart or model:FindFirstChild("HumanoidRootPart")) and not Players:GetPlayerFromCharacter(model) then
 			selectedNPC = model
 			startControlling(model)
-			WindUI:Notify({ Title = "Bot Controller", Content = "Controlling " .. model.Name .. "!", Duration = 2.5 , Icon = "rocket" })
+			WindUI:Notify({ Title = "Bot Controller", Content = "Controlling " .. model.Name .. "!", Duration = 2.5, Icon = "rocket" })
 			break
 		end
 		model = model.Parent
 	end
 end)
 
--- ==========================================
--- MAIN TAB
--- ==========================================
 local godMode1Active = false
 MainTab:Toggle({
 	Title = "God Mode (Piggy Bots Only)",
+	Desc = "Continuously removes touch damage transmitters from all Piggy enemy bots in the map so they cannot kill or jumpscare your character on contact.",
 	Value = false,
 	Callback = function(Value)
 		godMode1Active = Value
@@ -680,6 +622,7 @@ MainTab:Toggle({
 local godMode2Active = false
 MainTab:Toggle({
 	Title = "God Mode 2 (Objects Only)",
+	Desc = "Disables touch detection on your character parts so map hazards, lasers, acid, and lethal environmental objects will not register hits against you.",
 	Value = false,
 	Callback = function(Value)
 		godMode2Active = Value
@@ -713,6 +656,7 @@ MainTab:Toggle({
 local disableTrapsActive = false
 MainTab:Toggle({
 	Title = "Disable Traps",
+	Desc = "Automatically scans the active map item folder and strips touch triggers from all placed Piggy traps so you can walk right over them without getting stunned.",
 	Value = false,
 	Callback = function(Value)
 		disableTrapsActive = Value
@@ -741,6 +685,7 @@ MainTab:Toggle({
 local disableCollisionActive = false
 MainTab:Toggle({
 	Title = "Disable Vent Crouch Blocker",
+	Desc = "Deletes the invisible crouch blocker attached to your HumanoidRootPart so you can pass through vents and tight crawl spaces freely without getting stuck.",
 	Value = false,
 	Callback = function(Value)
 		disableCollisionActive = Value
@@ -758,12 +703,10 @@ MainTab:Toggle({
 	end,
 })
 
--- ==========================================
--- ESP TAB
--- ==========================================
 local piggyEspActive = false
 EspTab:Toggle({
 	Title = "Piggy ESP",
+	Desc = "Highlights all active Piggy bots and player-controlled Piggies through walls with bright red and blue outlines so you can track their exact location at all times.",
 	Value = false,
 	Callback = function(Value)
 		piggyEspActive = Value
@@ -777,11 +720,11 @@ EspTab:Toggle({
 
 							local highlight = Instance.new("Highlight")
 							highlight.Adornee = obj
-							highlight.Title = "CHICKEN2"
+							highlight.Name = "CHICKEN2"
 							highlight.FillTransparency = 0.5
 							highlight.OutlineColor = Color3.fromRGB(255, 255, 255)
 							highlight.OutlineTransparency = 0.5
-							highlight.FillColor = (obj.Parent and obj.Parent.Title == "PiggyNPC") and Color3.fromRGB(0, 0, 255) or Color3.fromRGB(255, 0, 0)
+							highlight.FillColor = (obj.Parent and obj.Parent.Name == "PiggyNPC") and Color3.fromRGB(0, 0, 255) or Color3.fromRGB(255, 0, 0)
 							highlight.Parent = obj
 						end
 					end
@@ -790,7 +733,7 @@ EspTab:Toggle({
 			end)
 		else
 			for _, obj in ipairs(Workspace:GetDescendants()) do
-				if obj.Title == "CHICKEN2" then
+				if obj.Name == "CHICKEN2" then
 					obj:Destroy()
 				end
 			end
@@ -801,6 +744,7 @@ EspTab:Toggle({
 local survivorsEspActive = false
 EspTab:Toggle({
 	Title = "Survivors ESP",
+	Desc = "Places a cyan X-ray highlight on all active survivor players currently inside the round map, automatically filtering out players waiting in the lobby.",
 	Value = false,
 	Callback = function(Value)
 		survivorsEspActive = Value
@@ -818,7 +762,7 @@ EspTab:Toggle({
 								if dist >= 20 then
 									if not existing then
 										local highlight = Instance.new("Highlight")
-										highlight.Title = "SurvivorESP_HL"
+										highlight.Name = "SurvivorESP_HL"
 										highlight.FillColor = Color3.fromRGB(0, 255, 255)
 										highlight.OutlineColor = Color3.fromRGB(255, 255, 255)
 										highlight.Parent = char
@@ -845,6 +789,7 @@ EspTab:Toggle({
 local itemsEspActive = false
 EspTab:Toggle({
 	Title = "Items ESP",
+	Desc = "Displays floating name labels and color-coded highlights through walls for every collectible key, tool, and puzzle item spawned in the current chapter.",
 	Value = false,
 	Callback = function(Value)
 		itemsEspActive = Value
@@ -862,7 +807,7 @@ EspTab:Toggle({
 									billboard.Adornee = item
 									billboard.StudsOffset = Vector3.new(0, 3, 0)
 									billboard.MaxDistance = 1000
-									billboard.Title = "CHICKENOA2"
+									billboard.Name = "CHICKENOA2"
 									billboard.Parent = item
 
 									local textLabel = Instance.new("TextLabel")
@@ -877,7 +822,7 @@ EspTab:Toggle({
 									textLabel.Parent = billboard
 
 									local highlight = Instance.new("Highlight")
-									highlight.Title = "CHICKENOA"
+									highlight.Name = "CHICKENOA"
 									local emitter = item:FindFirstChildOfClass("ParticleEmitter")
 									highlight.FillColor = emitter and emitter.Color.Keypoints[1].Value or Color3.fromRGB(0, 255, 0)
 									highlight.OutlineColor = Color3.new(1, 1, 1)
@@ -896,7 +841,7 @@ EspTab:Toggle({
 			local folder = Workspace:FindFirstChild("ItemFolder1")
 			if folder then
 				for _, item in pairs(folder:GetDescendants()) do
-					if item.Title == "CHICKENOA" or item.Title == "CHICKENOA2" then
+					if item.Name == "CHICKENOA" or item.Name == "CHICKENOA2" then
 						item:Destroy()
 					end
 				end
@@ -908,6 +853,7 @@ EspTab:Toggle({
 local friendlyEspActive = false
 EspTab:Toggle({
 	Title = "Friendly Bots ESP",
+	Desc = "Highlights friendly helper NPCs (such as Doggy, Bunny, Georgie, or Pony) in bright green so you can easily find them and bring them their required items.",
 	Value = false,
 	Callback = function(Value)
 		friendlyEspActive = Value
@@ -918,7 +864,7 @@ EspTab:Toggle({
 						if obj:FindFirstChild("Enemy") and obj:FindFirstChild("HumanoidRootPart") and obj:FindFirstChild("ToolRequired") and not obj:FindFirstChild("CHICKEN") then
 							local highlight = Instance.new("Highlight")
 							highlight.Adornee = obj
-							highlight.Title = "CHICKEN"
+							highlight.Name = "CHICKEN"
 							highlight.FillColor = Color3.fromRGB(0, 255, 0)
 							highlight.FillTransparency = 0.5
 							highlight.OutlineColor = Color3.fromRGB(255, 255, 255)
@@ -931,7 +877,7 @@ EspTab:Toggle({
 			end)
 		else
 			for _, obj in ipairs(Workspace:GetDescendants()) do
-				if obj.Title == "CHICKEN" then
+				if obj.Name == "CHICKEN" then
 					obj:Destroy()
 				end
 			end
@@ -939,9 +885,6 @@ EspTab:Toggle({
 	end,
 })
 
--- ==========================================
--- PLAYER TAB
--- ==========================================
 local IsOnMobile = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
 local flyingActive = false
 local flySpeed = 50
@@ -1025,6 +968,7 @@ end
 
 PlayerTab:Toggle({
 	Title = "Fly (PC & Mobile)",
+	Desc = "Enables smooth directional flight in the direction your camera is facing. Automatically adapts to WASD keyboard controls on PC and the on-screen thumbstick on Mobile.",
 	Value = false,
 	Callback = function(Value)
 		if Value then startFly() else stopFly() end
@@ -1034,6 +978,7 @@ PlayerTab:Toggle({
 local noclipActive = false
 PlayerTab:Toggle({
 	Title = "Noclip",
+	Desc = "Disables collisions on all of your character's body parts so you can walk straight through locked doors, walls, and obstacles across the map.",
 	Value = false,
 	Callback = function(Value)
 		noclipActive = Value
@@ -1055,7 +1000,7 @@ PlayerTab:Toggle({
 			local char = localPlayer.Character
 			if char then
 				for _, child in pairs(char:GetDescendants()) do
-					if (child.Title == "Torso" or child.Title == "HumanoidRootPart" or child.Title == "UpperTorso") then
+					if (child.Name == "Torso" or child.Name == "HumanoidRootPart" or child.Name == "UpperTorso") then
 						child.CanCollide = true
 					end
 				end
@@ -1067,14 +1012,18 @@ PlayerTab:Toggle({
 local customSpeed = 24
 local speedToggleActive = false
 PlayerTab:Slider({
-		Title = "WalkSpeed Amount",
-		Step = 1,
-		Value = { Min = 16, Max = 150, Default = 24 },
-		Callback = function(v) end
-	})
+	Title = "WalkSpeed Amount",
+	Desc = "Adjust your desired movement speed between 16 (default) and 150 before enabling the Custom WalkSpeed toggle below.",
+	Step = 1,
+	Value = { Min = 16, Max = 150, Default = 24 },
+	Callback = function(Value)
+		customSpeed = Value
+	end,
+})
 
 PlayerTab:Toggle({
 	Title = "Enable Custom WalkSpeed",
+	Desc = "Continuously applies your chosen WalkSpeed value to your character so game scripts cannot slow you down while sprinting or escaping.",
 	Value = false,
 	Callback = function(Value)
 		speedToggleActive = Value
@@ -1098,14 +1047,18 @@ PlayerTab:Toggle({
 local customJump = 70
 local jumpToggleActive = false
 PlayerTab:Slider({
-		Title = "JumpPower Amount",
-		Step = 5,
-		Value = { Min = 50, Max = 250, Default = 70 },
-		Callback = function(v) end
-	})
+	Title = "JumpPower Amount",
+	Desc = "Set your custom vertical jump height between 50 (default) and 250 to reach high ledges, roofs, and upper floors effortlessly.",
+	Step = 5,
+	Value = { Min = 50, Max = 250, Default = 70 },
+	Callback = function(Value)
+		customJump = Value
+	end,
+})
 
 PlayerTab:Toggle({
 	Title = "Enable Custom JumpPower",
+	Desc = "Locks your character's JumpPower to the value selected on the slider above, restoring normal jump height (50) as soon as you switch it off.",
 	Value = false,
 	Callback = function(Value)
 		jumpToggleActive = Value
@@ -1136,7 +1089,9 @@ local function GetPlayerNames()
 	return names
 end
 
+local TpDropdown
 local function refreshTpDropdown()
+	if not TpDropdown then return end
 	local names = GetPlayerNames()
 	pcall(function()
 		if TpDropdown.Refresh then
@@ -1147,8 +1102,9 @@ local function refreshTpDropdown()
 	end)
 end
 
-local TpDropdown = PlayerTab:Dropdown({
+TpDropdown = PlayerTab:Dropdown({
 	Title = "Teleport to Player",
+	Desc = "Select any player currently in your server to instantly teleport your character directly above their position. Updates automatically when players join or leave.",
 	Values = GetPlayerNames(),
 	Multi = false,
 	AllowNone = true,
@@ -1167,11 +1123,9 @@ local TpDropdown = PlayerTab:Dropdown({
 Players.PlayerAdded:Connect(refreshTpDropdown)
 Players.PlayerRemoving:Connect(refreshTpDropdown)
 
--- ==========================================
--- TROLLING & MAP VOTING TAB
--- ==========================================
 TrollingTab:Button({
 	Title = "Kill Piggy (FE)",
+	Desc = "Strips collisions from the active Piggy bot in PiggyNPC and applies downward velocity to launch it straight into the void, removing the threat from the round.",
 	Callback = function()
 		local piggyFolder = Workspace:FindFirstChild("PiggyNPC")
 		local model = piggyFolder and piggyFolder:FindFirstChildOfClass("Model")
@@ -1189,10 +1143,10 @@ TrollingTab:Button({
 				bv.MaxForce = Vector3.new(math.huge, math.huge, math.huge)
 				bv.P = math.huge
 				bv.Parent = rPart
-				WindUI:Notify({ Title = "Control Bots", Content = "Sent Piggy into the void!", Duration = 3 , Icon = "rocket" })
+				WindUI:Notify({ Title = "Control Bots", Content = "Sent Piggy into the void!", Duration = 3, Icon = "rocket" })
 			end
 		else
-			WindUI:Notify({ Title = "Control Bots", Content = "No valid Piggy bot found.", Duration = 3 , Icon = "rocket" })
+			WindUI:Notify({ Title = "Control Bots", Content = "No valid Piggy bot found.", Duration = 3, Icon = "rocket" })
 		end
 	end,
 })
@@ -1200,6 +1154,7 @@ TrollingTab:Button({
 local spinBotsActive = false
 TrollingTab:Toggle({
 	Title = "Spin Piggy Bots",
+	Desc = "Attaches a high-speed rotational force to every enemy Piggy bot in the workspace so they spin rapidly in circles while chasing players.",
 	Value = false,
 	Callback = function(Value)
 		spinBotsActive = Value
@@ -1211,7 +1166,7 @@ TrollingTab:Toggle({
 							local hrp = obj:FindFirstChild("HumanoidRootPart")
 							if hrp and not hrp:FindFirstChild("Spinning") then
 								local spin = Instance.new("BodyAngularVelocity")
-								spin.Title = "Spinning"
+								spin.Name = "Spinning"
 								spin.MaxTorque = Vector3.new(0, math.huge, 0)
 								spin.AngularVelocity = Vector3.new(0, 35, 0)
 								spin.Parent = hrp
@@ -1223,7 +1178,7 @@ TrollingTab:Toggle({
 			end)
 		else
 			for _, obj in ipairs(Workspace:GetDescendants()) do
-				if obj.Title == "Spinning" and obj:IsA("BodyAngularVelocity") then
+				if obj.Name == "Spinning" and obj:IsA("BodyAngularVelocity") then
 					obj:Destroy()
 				end
 			end
@@ -1234,6 +1189,7 @@ TrollingTab:Toggle({
 local spamDoorsActive = false
 TrollingTab:Toggle({
 	Title = "Spam Open Doors",
+	Desc = "Repeatedly fires ClickDetectors on all interactive doors across the map every half-second to rapidly open and close doors non-stop.",
 	Value = false,
 	Callback = function(Value)
 		spamDoorsActive = Value
@@ -1270,34 +1226,33 @@ TrollingTab:Toggle({
 
 TrollingTab:Button({
 	Title = "Vote Heist",
+	Desc = "Sends an instant remote vote for the Heist chapter during intermission so you can quickly farm or play the Heist map.",
 	Callback = function()
 		pcall(function()
 			ReplicatedStorage.Remotes.NewVote:FireServer("Map", "Heist")
-			WindUI:Notify({ Title = "Control Bots", Content = "Voted for Heist!", Duration = 2 , Icon = "rocket" })
+			WindUI:Notify({ Title = "Control Bots", Content = "Voted for Heist!", Duration = 2, Icon = "rocket" })
 		end)
 	end,
 })
 
 TrollingTab:Button({
 	Title = "Vote Distraction",
+	Desc = "Sends an instant remote vote for the Distraction chapter during intermission without needing to walk up to the voting pad.",
 	Callback = function()
 		pcall(function()
 			ReplicatedStorage.Remotes.NewVote:FireServer("Map", "Distraction")
-			WindUI:Notify({ Title = "Control Bots", Content = "Voted for Distraction!", Duration = 2 , Icon = "rocket" })
+			WindUI:Notify({ Title = "Control Bots", Content = "Voted for Distraction!", Duration = 2, Icon = "rocket" })
 		end)
 	end,
 })
 
--- ==========================================
--- FARMING & ITEMS TAB
--- ==========================================
 FarmTab:Button({
 	Title = "Farm Tool Setup",
+	Desc = "Equips a custom 'Farm Tool' into your backpack with a floating confirmation panel. Equip the tool, click or tap any door or interactive object to highlight it in green, and press Confirm to teleport and interact with it.",
 	Callback = function()
 		local playerGui = localPlayer:WaitForChild("PlayerGui")
 		local backpack = localPlayer:WaitForChild("Backpack")
 
-		-- Remove any previous Farm Tool or FarmGui so duplicates don't stack
 		if backpack:FindFirstChild("Farm Tool") then
 			backpack["Farm Tool"]:Destroy()
 		end
@@ -1310,16 +1265,15 @@ FarmTab:Button({
 
 		local selectedDoor = nil
 		local selectionBox = Instance.new("SelectionBox")
-		selectionBox.Title = "FarmToolHighlight"
+		selectionBox.Name = "FarmToolHighlight"
 		selectionBox.Color3 = Color3.fromRGB(0, 255, 140)
 		selectionBox.LineThickness = 0.08
 		selectionBox.SurfaceTransparency = 0.75
 		selectionBox.SurfaceColor3 = Color3.fromRGB(0, 255, 140)
 		selectionBox.Parent = Workspace
 
-		-- Floating Confirm / Teleport-Farm UI
 		local farmGui = Instance.new("ScreenGui")
-		farmGui.Title = "BoostHubFarmGui"
+		farmGui.Name = "BoostHubFarmGui"
 		farmGui.ResetOnSpawn = false
 		farmGui.Parent = playerGui
 
@@ -1391,7 +1345,7 @@ FarmTab:Button({
 
 		confirmBtn.MouseButton1Click:Connect(function()
 			if not selectedDoor or not selectedDoor.Parent then
-				WindUI:Notify({ Title = "Farm Tool", Content = "No valid door selected.", Duration = 3 , Icon = "rocket" })
+				WindUI:Notify({ Title = "Farm Tool", Content = "No valid door selected.", Duration = 3, Icon = "rocket" })
 				return
 			end
 			local hrp = localPlayer.Character and localPlayer.Character:FindFirstChild("HumanoidRootPart")
@@ -1405,7 +1359,7 @@ FarmTab:Button({
 				elseif kind == "ProximityPrompt" and fireproximityprompt then
 					pcall(function() fireproximityprompt(trigger) end)
 				end
-				WindUI:Notify({ Title = "Farm Tool", Content = "Teleported to " .. selectedDoor.Name .. "!", Duration = 2.5 , Icon = "rocket" })
+				WindUI:Notify({ Title = "Farm Tool", Content = "Teleported to " .. selectedDoor.Name .. "!", Duration = 2.5, Icon = "rocket" })
 			end
 		end)
 
@@ -1459,13 +1413,14 @@ FarmTab:Button({
 			if farmGui then farmGui:Destroy() end
 		end)
 
-		WindUI:Notify({ Title = "Farm Tool", Content = "Equip 'Farm Tool', click a door, then tap Confirm!", Duration = 4 , Icon = "rocket" })
+		WindUI:Notify({ Title = "Farm Tool", Content = "Equip 'Farm Tool', click a door, then tap Confirm!", Duration = 4, Icon = "rocket" })
 	end,
 })
 
 local autoBlueprintsActive = false
 FarmTab:Toggle({
 	Title = "Auto Find Blueprints",
+	Desc = "Automatically searches the entire map for hidden blueprint meshes, teleports you to pick them up via ClickDetector, and returns you safely to your previous spot.",
 	Value = false,
 	Callback = function(Value)
 		autoBlueprintsActive = Value
@@ -1505,6 +1460,7 @@ FarmTab:Toggle({
 local autoPagesActive = false
 FarmTab:Toggle({
 	Title = "Auto Find Pages",
+	Desc = "Scans the map every 2 seconds for hidden lore pages, briefly teleports to collect each page automatically, and restores your starting position.",
 	Value = false,
 	Callback = function(Value)
 		autoPagesActive = Value
@@ -1539,11 +1495,9 @@ FarmTab:Toggle({
 	end,
 })
 
--- ==========================================
--- QUESTS & SKINS TAB
--- ==========================================
 QuestsTab:Button({
 	Title = "Breakout: Semi-Auto Get Skin",
+	Desc = "Detects the Bunker map, teleports you directly to the Breakout quest area, and removes the obstacle course rope blocker so you can finish unlocking the skin easily.",
 	Callback = function()
 		local b = Workspace:FindFirstChild("Bunker")
 		if b then
@@ -1555,92 +1509,97 @@ QuestsTab:Button({
 			if rope and rope:FindFirstChild("RopeEvent") and rope.RopeEvent:FindFirstChild("Post2") then
 				rope.RopeEvent.Post2:Destroy()
 			end
-			WindUI:Notify({ Title = "Breakout", Content = "Positioned & Post2 cleared.", Duration = 3 , Icon = "rocket" })
+			WindUI:Notify({ Title = "Breakout", Content = "Positioned & Post2 cleared.", Duration = 3, Icon = "rocket" })
 		else
-			WindUI:Notify({ Title = "Breakout", Content = "Bunker map not detected!", Duration = 3 , Icon = "rocket" })
+			WindUI:Notify({ Title = "Breakout", Content = "Bunker map not detected!", Duration = 3, Icon = "rocket" })
 		end
 	end,
 })
 
 QuestsTab:Button({
 	Title = "Temple (Phenna): Auto Get Skin",
+	Desc = "Automatically locates and collects all ritual candles across the Temple map to progress and unlock the secret Phenna skin quest.",
 	Callback = function()
 		if Workspace:FindFirstChild("Temple") then
 			local char = localPlayer.Character
 			local hrp = char and char:FindFirstChild("HumanoidRootPart")
 			if not (char and hrp) then return end
 			for _, can in ipairs(Workspace.ItemFolder1:GetChildren()) do
-				if can.Title == "Candle" then
+				if can.Name == "Candle" then
 					hrp.CFrame = can.CFrame
 					task.wait(0.25)
 					local cd = can:FindFirstChildOfClass("ClickDetector")
 					if cd then fireclickdetector(cd) end
 				end
 			end
-			WindUI:Notify({ Title = "Temple", Content = "Candles collected!", Duration = 3 , Icon = "rocket" })
+			WindUI:Notify({ Title = "Temple", Content = "Candles collected!", Duration = 3, Icon = "rocket" })
 		else
-			WindUI:Notify({ Title = "Temple", Content = "Temple map not detected!", Duration = 3 , Icon = "rocket" })
+			WindUI:Notify({ Title = "Temple", Content = "Temple map not detected!", Duration = 3, Icon = "rocket" })
 		end
 	end,
 })
 
 QuestsTab:Button({
 	Title = "The Hunt: Auto Complete Past",
+	Desc = "Locates the YellowKey inside the TimeTravel map, teleports to its position, and automatically triggers its ProximityPrompt to advance The Hunt quest.",
 	Callback = function()
 		if Workspace:FindFirstChild("TimeTravel") then
 			local hrp = localPlayer.Character and localPlayer.Character:FindFirstChild("HumanoidRootPart")
 			if not hrp then return end
 			for _, yk in ipairs(Workspace.ItemFolder1:GetChildren()) do
-				if yk.Title == "YellowKey" and yk:FindFirstChild("Item") then
+				if yk.Name == "YellowKey" and yk:FindFirstChild("Item") then
 					hrp.CFrame = yk.Item.CFrame
 					task.wait(0.2)
 					fireproximityprompt(yk.Item:FindFirstChild("ProximityPrompt"))
 				end
 			end
-			WindUI:Notify({ Title = "The Hunt", Content = "Past section triggered.", Duration = 3 , Icon = "rocket" })
+			WindUI:Notify({ Title = "The Hunt", Content = "Past section triggered.", Duration = 3, Icon = "rocket" })
 		else
-			WindUI:Notify({ Title = "The Hunt", Content = "TimeTravel map not detected!", Duration = 3 , Icon = "rocket" })
+			WindUI:Notify({ Title = "The Hunt", Content = "TimeTravel map not detected!", Duration = 3, Icon = "rocket" })
 		end
 	end,
 })
 
 QuestsTab:Button({
 	Title = "Docks: Auto Get Crawling Trap",
+	Desc = "Teleports across the Docks chapter to gather every required quest candle automatically so you can unlock the Crawling Trap ability.",
 	Callback = function()
 		if Workspace:FindFirstChild("Docks") then
 			local hrp = localPlayer.Character and localPlayer.Character:FindFirstChild("HumanoidRootPart")
 			if not hrp then return end
 			for _, candle in ipairs(Workspace.ItemFolder1:GetChildren()) do
-				if candle.Title == "Candle" then
+				if candle.Name == "Candle" then
 					hrp.CFrame = candle.CFrame + Vector3.new(0, 3, 0)
 					task.wait(0.2)
 					local cd = candle:FindFirstChildOfClass("ClickDetector")
 					if cd then fireclickdetector(cd) end
 				end
 			end
-			WindUI:Notify({ Title = "Docks", Content = "Crawling Trap sequence initiated.", Duration = 3 , Icon = "rocket" })
+			WindUI:Notify({ Title = "Docks", Content = "Crawling Trap sequence initiated.", Duration = 3, Icon = "rocket" })
 		else
-			WindUI:Notify({ Title = "Docks", Content = "Docks map not detected!", Duration = 3 , Icon = "rocket" })
+			WindUI:Notify({ Title = "Docks", Content = "Docks map not detected!", Duration = 3, Icon = "rocket" })
 		end
 	end,
 })
 
 QuestsTab:Button({
 	Title = "Holiday Spirit: Auto Win (Theater)",
+	Desc = "Activates Hard Mode in the main menu settings and initiates the Theater chapter win sequence when the Theater map is loaded.",
 	Callback = function()
 		if Workspace:FindFirstChild("Theater") then
 			pcall(function()
 				firesignal(localPlayer.PlayerGui.MainMenu.Title.SettingsMenu.HardModeOn.MouseButton1Click)
 			end)
-			WindUI:Notify({ Title = "Holiday Spirit", Content = "Hard mode enabled & Theater routine started.", Duration = 3 , Icon = "rocket" })
+			WindUI:Notify({ Title = "Holiday Spirit", Content = "Hard mode enabled & Theater routine started.", Duration = 3, Icon = "rocket" })
 		else
-			WindUI:Notify({ Title = "Holiday Spirit", Content = "Theater map not detected!", Duration = 3 , Icon = "rocket" })
+			WindUI:Notify({ Title = "Holiday Spirit", Content = "Theater map not detected!", Duration = 3, Icon = "rocket" })
 		end
 	end,
 })
 
 QuestsTab:Button({
 	Title = "Mall & Plant: Auto Do Mall",
+	Desc = "Enables Hard Mode and automatically teleports to collect the Wrench inside the Mall chapter to kickstart the Mall & Plant skin progression.",
 	Callback = function()
 		if Workspace:FindFirstChild("Mall") then
 			local hrp = localPlayer.Character and localPlayer.Character:FindFirstChild("HumanoidRootPart")
@@ -1649,22 +1608,23 @@ QuestsTab:Button({
 				firesignal(localPlayer.PlayerGui.MainMenu.Title.SettingsMenu.HardModeOn.MouseButton1Click)
 			end)
 			for _, w in ipairs(Workspace.ItemFolder1:GetChildren()) do
-				if w.Title == "Wrench" then
+				if w.Name == "Wrench" then
 					hrp.CFrame = w.CFrame
 					task.wait(0.2)
 					local cd = w:FindFirstChild("ClickDetector")
 					if cd then fireclickdetector(cd) end
 				end
 			end
-			WindUI:Notify({ Title = "Mall", Content = "Wrench collected & Mall routine started.", Duration = 3 , Icon = "rocket" })
+			WindUI:Notify({ Title = "Mall", Content = "Wrench collected & Mall routine started.", Duration = 3, Icon = "rocket" })
 		else
-			WindUI:Notify({ Title = "Mall", Content = "Mall map not detected!", Duration = 3 , Icon = "rocket" })
+			WindUI:Notify({ Title = "Mall", Content = "Mall map not detected!", Duration = 3, Icon = "rocket" })
 		end
 	end,
 })
 
 QuestsTab:Button({
 	Title = "Camp: Auto Get Laura Skin",
+	Desc = "Finds and clicks the hidden puzzle decals inside the Camp chapter automatically to help you unlock the secret Laura skin.",
 	Callback = function()
 		if Workspace:FindFirstChild("Camp") then
 			for _, value in ipairs(Workspace.Camp:GetDescendants()) do
@@ -1673,29 +1633,31 @@ QuestsTab:Button({
 					if cd then fireclickdetector(cd) end
 				end
 			end
-			WindUI:Notify({ Title = "Camp", Content = "Camp puzzle initiated.", Duration = 3 , Icon = "rocket" })
+			WindUI:Notify({ Title = "Camp", Content = "Camp puzzle initiated.", Duration = 3, Icon = "rocket" })
 		else
-			WindUI:Notify({ Title = "Camp", Content = "Camp map not detected!", Duration = 3 , Icon = "rocket" })
+			WindUI:Notify({ Title = "Camp", Content = "Camp map not detected!", Duration = 3, Icon = "rocket" })
 		end
 	end,
 })
 
 QuestsTab:Button({
 	Title = "Mansion: Auto Win / Bela Skin",
+	Desc = "Switches on Hard Mode when the Mansion map is active so you can complete the Mansion chapter requirements for the Bela skin.",
 	Callback = function()
 		if Workspace:FindFirstChild("Mansion") then
 			pcall(function()
 				firesignal(localPlayer.PlayerGui.MainMenu.Title.SettingsMenu.HardModeOn.MouseButton1Click)
 			end)
-			WindUI:Notify({ Title = "Mansion", Content = "Hard mode enabled & Mansion solver running.", Duration = 3 , Icon = "rocket" })
+			WindUI:Notify({ Title = "Mansion", Content = "Hard mode enabled & Mansion solver running.", Duration = 3, Icon = "rocket" })
 		else
-			WindUI:Notify({ Title = "Mansion", Content = "Mansion map not detected!", Duration = 3 , Icon = "rocket" })
+			WindUI:Notify({ Title = "Mansion", Content = "Mansion map not detected!", Duration = 3, Icon = "rocket" })
 		end
 	end,
 })
 
 QuestsTab:Button({
 	Title = "Decay: Auto Win Bunny Chapter",
+	Desc = "Teleports directly to the Crossbow in the Bunny chapter and triggers its ProximityPrompt so you immediately have the weapon ready.",
 	Callback = function()
 		if Workspace:FindFirstChild("Bunny") then
 			local hrp = localPlayer.Character and localPlayer.Character:FindFirstChild("HumanoidRootPart")
@@ -1704,15 +1666,16 @@ QuestsTab:Button({
 				task.wait(0.3)
 				fireproximityprompt(Workspace.ItemFolder1.Crossbow.ProximityPrompt)
 			end
-			WindUI:Notify({ Title = "Decay", Content = "Crossbow acquired & routine started.", Duration = 3 , Icon = "rocket" })
+			WindUI:Notify({ Title = "Decay", Content = "Crossbow acquired & routine started.", Duration = 3, Icon = "rocket" })
 		else
-			WindUI:Notify({ Title = "Decay", Content = "Bunny chapter not detected!", Duration = 3 , Icon = "rocket" })
+			WindUI:Notify({ Title = "Decay", Content = "Bunny chapter not detected!", Duration = 3, Icon = "rocket" })
 		end
 	end,
 })
 
 QuestsTab:Button({
 	Title = "Delirium: Auto Win (Buggy)",
+	Desc = "Spawns an anchored safety platform above the ForestPart1 area in Delirium and teleports your character onto it out of reach of hazards.",
 	Callback = function()
 		if Workspace:FindFirstChild("LoadedMap") and Workspace.LoadedMap:FindFirstChild("ForestPart1") then
 			local part = Instance.new("Part")
@@ -1724,9 +1687,9 @@ QuestsTab:Button({
 			if root then
 				root.CFrame = part.CFrame + Vector3.new(0, 3, 0)
 			end
-			WindUI:Notify({ Title = "Delirium", Content = "Teleported to safety platform.", Duration = 3 , Icon = "rocket" })
+			WindUI:Notify({ Title = "Delirium", Content = "Teleported to safety platform.", Duration = 3, Icon = "rocket" })
 		else
-			WindUI:Notify({ Title = "Delirium", Content = "Delirium map not detected!", Duration = 3 , Icon = "rocket" })
+			WindUI:Notify({ Title = "Delirium", Content = "Delirium map not detected!", Duration = 3, Icon = "rocket" })
 		end
 	end,
 })
