@@ -42,7 +42,7 @@ end
 local Window = WindUI:CreateWindow({
 	Title = "Boost Hub",
 	Icon = "rocket",
-	Author = "v 1.0.1 | made by xeavz",
+	Author = "v 1.0.2 | made by xeavz",
 	Folder = "BoostHub_ControlBots",
 	Size = UDim2.fromOffset(580, 460),
 	Theme = "Dark",
@@ -74,6 +74,10 @@ local npcDiedConn = nil
 local clientHealthConn = nil
 local clickToControlEnabled = false
 
+local playerBodyPos = nil
+local playerBodyGyro = nil
+local npcBodyVel = nil
+
 local function getOwnCharacter()
 	return localPlayer.Character
 end
@@ -92,6 +96,21 @@ local function saveOriginalProp(inst, prop, val)
 	originalProps[inst] = originalProps[inst] or {}
 	if originalProps[inst][prop] == nil then
 		originalProps[inst][prop] = val
+	end
+end
+
+local function clearControllerForces()
+	if playerBodyPos then
+		pcall(function() playerBodyPos:Destroy() end)
+		playerBodyPos = nil
+	end
+	if playerBodyGyro then
+		pcall(function() playerBodyGyro:Destroy() end)
+		playerBodyGyro = nil
+	end
+	if npcBodyVel then
+		pcall(function() npcBodyVel:Destroy() end)
+		npcBodyVel = nil
 	end
 end
 
@@ -197,9 +216,10 @@ local function triggerBotJump()
 	if npcHum and npcHum.Health > 0 then
 		npcHum.Jump = true
 		npcHum:ChangeState(Enum.HumanoidStateType.Jumping)
-		if npcRoot and npcRoot.AssemblyLinearVelocity.Y < 5 then
-			local vel = npcRoot.AssemblyLinearVelocity
-			npcRoot.AssemblyLinearVelocity = Vector3.new(vel.X, npcHum.JumpPower > 0 and npcHum.JumpPower or 50, vel.Z)
+		if npcRoot then
+			local jumpVel = (npcHum.JumpPower and npcHum.JumpPower > 0) and npcHum.JumpPower or 50
+			local curVel = npcRoot.AssemblyLinearVelocity
+			npcRoot.AssemblyLinearVelocity = Vector3.new(curVel.X, math.max(curVel.Y, jumpVel), curVel.Z)
 		end
 	end
 end
@@ -270,6 +290,8 @@ local function stopControlling(restorePos)
 		clientHealthConn = nil
 	end
 
+	clearControllerForces()
+
 	npcHighlight.Enabled = false
 	npcHighlight.Adornee = nil
 	npcHighlight.Parent = nil
@@ -336,12 +358,13 @@ local function startControlling(npcModel)
 	controlledModel = npcModel
 	originalCFrame = hrp.CFrame
 
+	clearControllerForces()
+
+	local baseSpeed = (npcHum.WalkSpeed and npcHum.WalkSpeed > 0) and npcHum.WalkSpeed or 16
 	saveOriginalProp(npcHum, "WalkSpeed", npcHum.WalkSpeed)
 	saveOriginalProp(npcHum, "AutoRotate", npcHum.AutoRotate)
 	saveOriginalProp(npcHum, "PlatformStand", npcHum.PlatformStand)
-	if not npcHum.WalkSpeed or npcHum.WalkSpeed <= 0 then
-		npcHum.WalkSpeed = 16
-	end
+	npcHum.WalkSpeed = math.max(baseSpeed, 18)
 	npcHum.AutoRotate = true
 	npcHum.PlatformStand = false
 
@@ -361,12 +384,36 @@ local function startControlling(npcModel)
 	saveOriginalProp(hum, "AutoRotate", hum.AutoRotate)
 
 	setOwnCharacterHidden(true)
-	hrp.Anchored = true
+
+	local underPos = npcRoot.Position - Vector3.new(0, UNDERGROUND_OFFSET, 0)
+	hrp.Anchored = false
 	hrp.AssemblyLinearVelocity = Vector3.zero
 	hrp.AssemblyAngularVelocity = Vector3.zero
-	hrp.CFrame = CFrame.new(npcRoot.Position - Vector3.new(0, UNDERGROUND_OFFSET, 0))
+	hrp.CFrame = CFrame.new(underPos)
 	hum.PlatformStand = true
 	hum.AutoRotate = false
+
+	playerBodyPos = Instance.new("BodyPosition")
+	playerBodyPos.Name = "BoostHub_UnderPos"
+	playerBodyPos.MaxForce = Vector3.new(1e7, 1e7, 1e7)
+	playerBodyPos.P = 5e4
+	playerBodyPos.D = 1500
+	playerBodyPos.Position = underPos
+	playerBodyPos.Parent = hrp
+
+	playerBodyGyro = Instance.new("BodyGyro")
+	playerBodyGyro.Name = "BoostHub_UnderGyro"
+	playerBodyGyro.MaxTorque = Vector3.new(1e7, 1e7, 1e7)
+	playerBodyGyro.P = 5e4
+	playerBodyGyro.CFrame = npcRoot.CFrame
+	playerBodyGyro.Parent = hrp
+
+	npcBodyVel = Instance.new("BodyVelocity")
+	npcBodyVel.Name = "BoostHub_BotMoveVel"
+	npcBodyVel.MaxForce = Vector3.new(1e6, 0, 1e6)
+	npcBodyVel.P = 1e4
+	npcBodyVel.Velocity = Vector3.zero
+	npcBodyVel.Parent = npcRoot
 
 	npcHighlight.Adornee = npcModel
 	npcHighlight.Parent = npcModel
@@ -421,46 +468,72 @@ local function startControlling(npcModel)
 			cam.CameraSubject = npcHum
 		end
 
-		-- Teleport actual player character ~7 studs directly under the NPC to claim network ownership
+		-- Keep your actual character positioned 7 studs directly under the NPC
+		local targetUnderPos = npcRoot.Position - Vector3.new(0, UNDERGROUND_OFFSET, 0)
 		curHum.PlatformStand = true
-		curHrp.Anchored = true
+		curHrp.Anchored = false
 		curHrp.AssemblyLinearVelocity = Vector3.zero
 		curHrp.AssemblyAngularVelocity = Vector3.zero
-		curHrp.CFrame = CFrame.new(npcRoot.Position - Vector3.new(0, UNDERGROUND_OFFSET, 0)) * (npcRoot.CFrame - npcRoot.Position)
+		if playerBodyPos and playerBodyPos.Parent == curHrp then
+			playerBodyPos.Position = targetUnderPos
+		else
+			curHrp.CFrame = CFrame.new(targetUnderPos)
+		end
+		if playerBodyGyro and playerBodyGyro.Parent == curHrp then
+			playerBodyGyro.CFrame = npcRoot.CFrame
+		end
 
-		-- Drive the real NPC directly using camera-relative movement input (PC & Mobile)
+		-- Gather movement direction from ControlModule or Humanoid.MoveDirection
 		local moveVec = Vector3.zero
 		if controlModule then
 			local ok, rawVec = pcall(function() return controlModule:GetMoveVector() end)
-			if ok and rawVec then
+			if ok and rawVec and rawVec.Magnitude > 0.02 then
 				moveVec = rawVec
 			end
 		end
+		if moveVec.Magnitude <= 0.02 and curHum.MoveDirection.Magnitude > 0.02 and cam then
+			local md = curHum.MoveDirection
+			local right = cam.CFrame.RightVector
+			local look = cam.CFrame.LookVector
+			local flatRight = Vector3.new(right.X, 0, right.Z)
+			local flatLook = Vector3.new(look.X, 0, look.Z)
+			if flatRight.Magnitude > 0.01 and flatLook.Magnitude > 0.01 then
+				moveVec = Vector3.new(md:Dot(flatRight.Unit), 0, -md:Dot(flatLook.Unit))
+			end
+		end
 
-		if cam then
+		npcHum.PlatformStand = false
+		npcHum.AutoRotate = true
+		local activeSpeed = (originalProps[npcHum] and originalProps[npcHum].WalkSpeed and originalProps[npcHum].WalkSpeed > 0) and originalProps[npcHum].WalkSpeed or 16
+		activeSpeed = math.max(activeSpeed, 18)
+		npcHum.WalkSpeed = activeSpeed
+
+		if cam and moveVec.Magnitude > 0.05 then
 			local look = cam.CFrame.LookVector
 			local right = cam.CFrame.RightVector
 			local flatLook = Vector3.new(look.X, 0, look.Z)
 			local flatRight = Vector3.new(right.X, 0, right.Z)
-			flatLook = flatLook.Magnitude > 0 and flatLook.Unit or Vector3.new(0, 0, -1)
-			flatRight = flatRight.Magnitude > 0 and flatRight.Unit or Vector3.new(1, 0, 0)
+			flatLook = flatLook.Magnitude > 0.01 and flatLook.Unit or Vector3.new(0, 0, -1)
+			flatRight = flatRight.Magnitude > 0.01 and flatRight.Unit or Vector3.new(1, 0, 0)
 
 			local worldDir = (flatRight * moveVec.X) - (flatLook * moveVec.Z)
-			npcHum.PlatformStand = false
-			npcHum.AutoRotate = true
-			if not npcHum.WalkSpeed or npcHum.WalkSpeed <= 0 then
-				npcHum.WalkSpeed = (originalProps[npcHum] and originalProps[npcHum].WalkSpeed and originalProps[npcHum].WalkSpeed > 0) and originalProps[npcHum].WalkSpeed or 16
-			end
-
 			if worldDir.Magnitude > 0.05 then
-				local unitDir = worldDir.Unit
+				local unitDir = Vector3.new(worldDir.X, 0, worldDir.Z).Unit
 				npcHum:Move(unitDir, false)
-				npcHum:MoveTo(npcRoot.Position + unitDir * 8)
-				npcRoot.CFrame = CFrame.lookAt(npcRoot.Position, npcRoot.Position + unitDir)
-			else
-				npcHum:Move(Vector3.zero, false)
-				npcHum:MoveTo(npcRoot.Position)
+				npcHum:MoveTo(npcRoot.Position + unitDir * 12)
+				if npcBodyVel and npcBodyVel.Parent == npcRoot then
+					npcBodyVel.Velocity = unitDir * activeSpeed
+				end
+				local flatLookPt = Vector3.new(npcRoot.Position.X + unitDir.X, npcRoot.Position.Y, npcRoot.Position.Z + unitDir.Z)
+				npcRoot.CFrame = CFrame.lookAt(npcRoot.Position, flatLookPt)
+				return
 			end
+		end
+
+		npcHum:Move(Vector3.zero, false)
+		npcHum:MoveTo(npcRoot.Position)
+		if npcBodyVel and npcBodyVel.Parent == npcRoot then
+			npcBodyVel.Velocity = Vector3.zero
 		end
 	end)
 end
