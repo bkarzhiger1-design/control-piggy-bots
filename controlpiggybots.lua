@@ -39,13 +39,55 @@ if itemFolder then
 	itemFolder.Name = "ItemFolder1"
 end
 
+WindUI:AddTheme({
+	Name = "Boost Dark",
+	Accent = Color3.fromHex("#FACC15"),
+	Background = Color3.fromHex("#101010"),
+	BackgroundTransparency = 0,
+	Outline = Color3.fromHex("#27272A"),
+	Text = Color3.fromHex("#FFFFFF"),
+	Placeholder = Color3.fromHex("#7A7A7A"),
+	Button = Color3.fromHex("#EAB308"),
+	Icon = Color3.fromHex("#FACC15"),
+	Hover = Color3.fromHex("#FDE047"),
+	WindowBackground = Color3.fromHex("#101010"),
+	WindowShadow = Color3.fromHex("#000000"),
+	DialogBackground = Color3.fromHex("#141416"),
+	DialogBackgroundTransparency = 0,
+	DialogTitle = Color3.fromHex("#FFFFFF"),
+	DialogContent = Color3.fromHex("#E4E4E7"),
+	DialogIcon = Color3.fromHex("#FACC15"),
+	WindowTopbarButtonIcon = Color3.fromHex("#A1A1AA"),
+	WindowTopbarTitle = Color3.fromHex("#FFFFFF"),
+	WindowTopbarAuthor = Color3.fromHex("#FACC15"),
+	WindowTopbarIcon = Color3.fromHex("#FACC15"),
+	TabBackground = Color3.fromHex("#18181B"),
+	TabTitle = Color3.fromHex("#FFFFFF"),
+	TabIcon = Color3.fromHex("#FACC15"),
+	ElementBackground = Color3.fromHex("#18181B"),
+	ElementTitle = Color3.fromHex("#FFFFFF"),
+	ElementDesc = Color3.fromHex("#A1A1AA"),
+	ElementIcon = Color3.fromHex("#FACC15"),
+	PopupBackground = Color3.fromHex("#141416"),
+	PopupBackgroundTransparency = 0,
+	PopupTitle = Color3.fromHex("#FFFFFF"),
+	PopupContent = Color3.fromHex("#E4E4E7"),
+	PopupIcon = Color3.fromHex("#FACC15"),
+	Toggle = Color3.fromHex("#EAB308"),
+	ToggleBar = Color3.fromHex("#FFFFFF"),
+	Checkbox = Color3.fromHex("#EAB308"),
+	CheckboxIcon = Color3.fromHex("#101010"),
+	Slider = Color3.fromHex("#EAB308"),
+	SliderThumb = Color3.fromHex("#FEF08A"),
+})
+
 local Window = WindUI:CreateWindow({
 	Title = "Boost Hub",
 	Icon = "rocket",
-	Author = "v 1.0.2 | made by xeavz",
+	Author = "Control Bots | Boost Hub Utilities",
 	Folder = "BoostHub_ControlBots",
 	Size = UDim2.fromOffset(580, 460),
-	Theme = "Dark",
+	Theme = "Boost Dark",
 	Transparent = true,
 	Resizable = true,
 })
@@ -1568,9 +1610,11 @@ FarmTab:Toggle({
 	end,
 })
 
+QuestsTab:Section({ Title = "Chapter & Skin Quests" })
+
 QuestsTab:Button({
-	Title = "Breakout: Semi-Auto Get Skin",
-	Desc = "Detects the Bunker map, teleports you directly to the Breakout quest area, and removes the obstacle course rope blocker so you can finish unlocking the skin easily.",
+	Title = "Breakout Skin (Bunker)",
+	Desc = "Teleports to the Bunker Breakout quest area and clears the Post2 obstacle rope so you can finish the skin sequence.",
 	Callback = function()
 		local b = Workspace:FindFirstChild("Bunker")
 		if b then
@@ -1590,8 +1634,8 @@ QuestsTab:Button({
 })
 
 QuestsTab:Button({
-	Title = "Temple (Phenna): Auto Get Skin",
-	Desc = "Automatically locates and collects all ritual candles across the Temple map to progress and unlock the secret Phenna skin quest.",
+	Title = "Phenna Skin (Temple)",
+	Desc = "Collects all candles across the Temple map to progress the Phenna skin quest.",
 	Callback = function()
 		if Workspace:FindFirstChild("Temple") then
 			local char = localPlayer.Character
@@ -1613,66 +1657,43 @@ QuestsTab:Button({
 })
 
 QuestsTab:Button({
-	Title = "The Hunt: Auto Complete Past",
-	Desc = "Locates the YellowKey inside the TimeTravel map, teleports to its position, and automatically triggers its ProximityPrompt to advance The Hunt quest.",
+	Title = "Laura Skin (Camp)",
+	Desc = "Clicks the hidden puzzle decals inside the Camp chapter to advance the Laura skin quest.",
 	Callback = function()
-		if Workspace:FindFirstChild("TimeTravel") then
-			local hrp = localPlayer.Character and localPlayer.Character:FindFirstChild("HumanoidRootPart")
-			if not hrp then return end
-			for _, yk in ipairs(Workspace.ItemFolder1:GetChildren()) do
-				if yk.Name == "YellowKey" and yk:FindFirstChild("Item") then
-					hrp.CFrame = yk.Item.CFrame
-					task.wait(0.2)
-					fireproximityprompt(yk.Item:FindFirstChild("ProximityPrompt"))
-				end
-			end
-			WindUI:Notify({ Title = "The Hunt", Content = "Past section triggered.", Duration = 3, Icon = "rocket" })
-		else
-			WindUI:Notify({ Title = "The Hunt", Content = "TimeTravel map not detected!", Duration = 3, Icon = "rocket" })
-		end
-	end,
-})
-
-QuestsTab:Button({
-	Title = "Docks: Auto Get Crawling Trap",
-	Desc = "Teleports across the Docks chapter to gather every required quest candle automatically so you can unlock the Crawling Trap ability.",
-	Callback = function()
-		if Workspace:FindFirstChild("Docks") then
-			local hrp = localPlayer.Character and localPlayer.Character:FindFirstChild("HumanoidRootPart")
-			if not hrp then return end
-			for _, candle in ipairs(Workspace.ItemFolder1:GetChildren()) do
-				if candle.Name == "Candle" then
-					hrp.CFrame = candle.CFrame + Vector3.new(0, 3, 0)
-					task.wait(0.2)
-					local cd = candle:FindFirstChildOfClass("ClickDetector")
+		if Workspace:FindFirstChild("Camp") then
+			for _, value in ipairs(Workspace.Camp:GetDescendants()) do
+				if value:IsA("Decal") and value.Texture == "http://www.roblox.com/asset/?id=6075543224" then
+					local cd = value.Parent and value.Parent:FindFirstChildOfClass("ClickDetector")
 					if cd then fireclickdetector(cd) end
 				end
 			end
-			WindUI:Notify({ Title = "Docks", Content = "Crawling Trap sequence initiated.", Duration = 3, Icon = "rocket" })
+			WindUI:Notify({ Title = "Camp", Content = "Camp puzzle initiated.", Duration = 3, Icon = "rocket" })
 		else
-			WindUI:Notify({ Title = "Docks", Content = "Docks map not detected!", Duration = 3, Icon = "rocket" })
+			WindUI:Notify({ Title = "Camp", Content = "Camp map not detected!", Duration = 3, Icon = "rocket" })
 		end
 	end,
 })
 
 QuestsTab:Button({
-	Title = "Holiday Spirit: Auto Win (Theater)",
-	Desc = "Activates Hard Mode in the main menu settings and initiates the Theater chapter win sequence when the Theater map is loaded.",
+	Title = "Bela Skin (Mansion)",
+	Desc = "Enables Hard Mode when the Mansion chapter is active to help complete the Bela skin requirements.",
 	Callback = function()
-		if Workspace:FindFirstChild("Theater") then
+		if Workspace:FindFirstChild("Mansion") then
 			pcall(function()
 				firesignal(localPlayer.PlayerGui.MainMenu.Title.SettingsMenu.HardModeOn.MouseButton1Click)
 			end)
-			WindUI:Notify({ Title = "Holiday Spirit", Content = "Hard mode enabled & Theater routine started.", Duration = 3, Icon = "rocket" })
+			WindUI:Notify({ Title = "Mansion", Content = "Hard mode enabled & Mansion solver running.", Duration = 3, Icon = "rocket" })
 		else
-			WindUI:Notify({ Title = "Holiday Spirit", Content = "Theater map not detected!", Duration = 3, Icon = "rocket" })
+			WindUI:Notify({ Title = "Mansion", Content = "Mansion map not detected!", Duration = 3, Icon = "rocket" })
 		end
 	end,
 })
 
+QuestsTab:Section({ Title = "Mall & Plant" })
+
 QuestsTab:Button({
-	Title = "Mall & Plant: Auto Do Mall",
-	Desc = "Enables Hard Mode and automatically teleports to collect the Wrench inside the Mall chapter to kickstart the Mall & Plant skin progression.",
+	Title = "Mall: Collect Wrench & Hard Mode",
+	Desc = "Enables Hard Mode and teleports to collect the Wrench in the Mall chapter.",
 	Callback = function()
 		if Workspace:FindFirstChild("Mall") then
 			local hrp = localPlayer.Character and localPlayer.Character:FindFirstChild("HumanoidRootPart")
@@ -1696,41 +1717,104 @@ QuestsTab:Button({
 })
 
 QuestsTab:Button({
-	Title = "Camp: Auto Get Laura Skin",
-	Desc = "Finds and clicks the hidden puzzle decals inside the Camp chapter automatically to help you unlock the secret Laura skin.",
+	Title = "Plant: Auto Collect Items & Hard Mode",
+	Desc = "Enables Hard Mode and collects quest items inside the Plant map.",
 	Callback = function()
-		if Workspace:FindFirstChild("Camp") then
-			for _, value in ipairs(Workspace.Camp:GetDescendants()) do
-				if value:IsA("Decal") and value.Texture == "http://www.roblox.com/asset/?id=6075543224" then
-					local cd = value.Parent and value.Parent:FindFirstChildOfClass("ClickDetector")
-					if cd then fireclickdetector(cd) end
-				end
-			end
-			WindUI:Notify({ Title = "Camp", Content = "Camp puzzle initiated.", Duration = 3, Icon = "rocket" })
-		else
-			WindUI:Notify({ Title = "Camp", Content = "Camp map not detected!", Duration = 3, Icon = "rocket" })
-		end
-	end,
-})
-
-QuestsTab:Button({
-	Title = "Mansion: Auto Win / Bela Skin",
-	Desc = "Switches on Hard Mode when the Mansion map is active so you can complete the Mansion chapter requirements for the Bela skin.",
-	Callback = function()
-		if Workspace:FindFirstChild("Mansion") then
+		local plantMap = Workspace:FindFirstChild("Plant")
+		if plantMap then
+			local hrp = localPlayer.Character and localPlayer.Character:FindFirstChild("HumanoidRootPart")
+			if not hrp then return end
 			pcall(function()
 				firesignal(localPlayer.PlayerGui.MainMenu.Title.SettingsMenu.HardModeOn.MouseButton1Click)
 			end)
-			WindUI:Notify({ Title = "Mansion", Content = "Hard mode enabled & Mansion solver running.", Duration = 3, Icon = "rocket" })
+			local folder = Workspace:FindFirstChild("ItemFolder1")
+			if folder then
+				for _, item in ipairs(folder:GetChildren()) do
+					if item:IsA("BasePart") then
+						local cd = item:FindFirstChildOfClass("ClickDetector")
+						local pp = item:FindFirstChildOfClass("ProximityPrompt")
+						if cd or pp then
+							hrp.CFrame = item.CFrame + Vector3.new(0, 3, 0)
+							task.wait(0.2)
+							if cd and fireclickdetector then
+								pcall(function() fireclickdetector(cd) end)
+							elseif pp and fireproximityprompt then
+								pcall(function() fireproximityprompt(pp) end)
+							end
+						end
+					end
+				end
+			end
+			WindUI:Notify({ Title = "Plant", Content = "Hard mode enabled & Plant items checked.", Duration = 3, Icon = "rocket" })
 		else
-			WindUI:Notify({ Title = "Mansion", Content = "Mansion map not detected!", Duration = 3, Icon = "rocket" })
+			WindUI:Notify({ Title = "Plant", Content = "Plant map not detected!", Duration = 3, Icon = "rocket" })
+		end
+	end,
+})
+
+QuestsTab:Section({ Title = "Events & Extra Chapters" })
+
+QuestsTab:Button({
+	Title = "The Hunt: Complete Past",
+	Desc = "Teleports to the YellowKey inside TimeTravel and triggers its ProximityPrompt.",
+	Callback = function()
+		if Workspace:FindFirstChild("TimeTravel") then
+			local hrp = localPlayer.Character and localPlayer.Character:FindFirstChild("HumanoidRootPart")
+			if not hrp then return end
+			for _, yk in ipairs(Workspace.ItemFolder1:GetChildren()) do
+				if yk.Name == "YellowKey" and yk:FindFirstChild("Item") then
+					hrp.CFrame = yk.Item.CFrame
+					task.wait(0.2)
+					fireproximityprompt(yk.Item:FindFirstChild("ProximityPrompt"))
+				end
+			end
+			WindUI:Notify({ Title = "The Hunt", Content = "Past section triggered.", Duration = 3, Icon = "rocket" })
+		else
+			WindUI:Notify({ Title = "The Hunt", Content = "TimeTravel map not detected!", Duration = 3, Icon = "rocket" })
 		end
 	end,
 })
 
 QuestsTab:Button({
-	Title = "Decay: Auto Win Bunny Chapter",
-	Desc = "Teleports directly to the Crossbow in the Bunny chapter and triggers its ProximityPrompt so you immediately have the weapon ready.",
+	Title = "Docks: Collect Crawling Trap Candles",
+	Desc = "Collects quest candles in the Docks chapter to progress the Crawling Trap unlock.",
+	Callback = function()
+		if Workspace:FindFirstChild("Docks") then
+			local hrp = localPlayer.Character and localPlayer.Character:FindFirstChild("HumanoidRootPart")
+			if not hrp then return end
+			for _, candle in ipairs(Workspace.ItemFolder1:GetChildren()) do
+				if candle.Name == "Candle" then
+					hrp.CFrame = candle.CFrame + Vector3.new(0, 3, 0)
+					task.wait(0.2)
+					local cd = candle:FindFirstChildOfClass("ClickDetector")
+					if cd then fireclickdetector(cd) end
+				end
+			end
+			WindUI:Notify({ Title = "Docks", Content = "Crawling Trap sequence initiated.", Duration = 3, Icon = "rocket" })
+		else
+			WindUI:Notify({ Title = "Docks", Content = "Docks map not detected!", Duration = 3, Icon = "rocket" })
+		end
+	end,
+})
+
+QuestsTab:Button({
+	Title = "Holiday Spirit: Theater Hard Mode",
+	Desc = "Enables Hard Mode in the menu when the Theater chapter is loaded.",
+	Callback = function()
+		if Workspace:FindFirstChild("Theater") then
+			pcall(function()
+				firesignal(localPlayer.PlayerGui.MainMenu.Title.SettingsMenu.HardModeOn.MouseButton1Click)
+			end)
+			WindUI:Notify({ Title = "Holiday Spirit", Content = "Hard mode enabled & Theater routine started.", Duration = 3, Icon = "rocket" })
+		else
+			WindUI:Notify({ Title = "Holiday Spirit", Content = "Theater map not detected!", Duration = 3, Icon = "rocket" })
+		end
+	end,
+})
+
+QuestsTab:Button({
+	Title = "Decay: Grab Bunny Crossbow",
+	Desc = "Teleports to the Crossbow in the Bunny chapter and triggers its ProximityPrompt.",
 	Callback = function()
 		if Workspace:FindFirstChild("Bunny") then
 			local hrp = localPlayer.Character and localPlayer.Character:FindFirstChild("HumanoidRootPart")
@@ -1747,8 +1831,8 @@ QuestsTab:Button({
 })
 
 QuestsTab:Button({
-	Title = "Delirium: Auto Win (Buggy)",
-	Desc = "Spawns an anchored safety platform above the ForestPart1 area in Delirium and teleports your character onto it out of reach of hazards.",
+	Title = "Delirium: Safety Platform",
+	Desc = "Spawns an anchored platform above ForestPart1 in Delirium and teleports you onto it.",
 	Callback = function()
 		if Workspace:FindFirstChild("LoadedMap") and Workspace.LoadedMap:FindFirstChild("ForestPart1") then
 			local part = Instance.new("Part")
@@ -1761,6 +1845,11 @@ QuestsTab:Button({
 				root.CFrame = part.CFrame + Vector3.new(0, 3, 0)
 			end
 			WindUI:Notify({ Title = "Delirium", Content = "Teleported to safety platform.", Duration = 3, Icon = "rocket" })
+		else
+			WindUI:Notify({ Title = "Delirium", Content = "Delirium map not detected!", Duration = 3, Icon = "rocket" })
+		end
+	end,
+})
 		else
 			WindUI:Notify({ Title = "Delirium", Content = "Delirium map not detected!", Duration = 3, Icon = "rocket" })
 		end
