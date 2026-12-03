@@ -84,7 +84,7 @@ WindUI:AddTheme({
 local Window = WindUI:CreateWindow({
 	Title = "Boost Hub",
 	Icon = "rocket",
-	Author = "v1.2.0 | made by xeavz",
+	Author = "Control Bots | Boost Hub Utilities",
 	Folder = "BoostHub_ControlBots",
 	Size = UDim2.fromOffset(580, 460),
 	Theme = "Boost Dark",
@@ -1610,21 +1610,22 @@ FarmTab:Toggle({
 	end,
 })
 
-QuestsTab:Section({ Title = "Chapter & Skin Quests" })
-
 QuestsTab:Button({
 	Title = "Breakout Skin (Bunker)",
-	Desc = "Teleports to the Bunker Breakout quest area and clears the Post2 obstacle rope so you can finish the skin sequence.",
+	Desc = "Teleports to the Bunker Breakout quest area and clears the Post2 obstacle rope.",
 	Callback = function()
-		local b = Workspace:FindFirstChild("Bunker")
+		local b = Workspace:FindFirstChild("Bunker") or Workspace:FindFirstChild("Bunker", true)
+		local hrp = localPlayer.Character and localPlayer.Character:FindFirstChild("HumanoidRootPart")
+		if not hrp then return end
 		if b then
-			local hrp = localPlayer.Character and localPlayer.Character:FindFirstChild("HumanoidRootPart")
-			if not hrp then return end
 			hrp.CFrame = CFrame.new(821.329407, 13.0502357, -81.8983536)
 			task.wait(0.3)
-			local rope = Workspace.LoadedMap.Part4:FindFirstChild("ObstacleCourse")
-			if rope and rope:FindFirstChild("RopeEvent") and rope.RopeEvent:FindFirstChild("Post2") then
-				rope.RopeEvent.Post2:Destroy()
+			local loaded = Workspace:FindFirstChild("LoadedMap")
+			local part4 = loaded and loaded:FindFirstChild("Part4")
+			local rope = part4 and part4:FindFirstChild("ObstacleCourse")
+			local post2 = rope and rope:FindFirstChild("RopeEvent") and rope.RopeEvent:FindFirstChild("Post2")
+			if post2 then
+				pcall(function() post2:Destroy() end)
 			end
 			WindUI:Notify({ Title = "Breakout", Content = "Positioned & Post2 cleared.", Duration = 3, Icon = "rocket" })
 		else
@@ -1635,18 +1636,23 @@ QuestsTab:Button({
 
 QuestsTab:Button({
 	Title = "Phenna Skin (Temple)",
-	Desc = "Collects all candles across the Temple map to progress the Phenna skin quest.",
+	Desc = "Collects candles across the Temple map to progress the Phenna skin quest.",
 	Callback = function()
-		if Workspace:FindFirstChild("Temple") then
-			local char = localPlayer.Character
-			local hrp = char and char:FindFirstChild("HumanoidRootPart")
-			if not (char and hrp) then return end
-			for _, can in ipairs(Workspace.ItemFolder1:GetChildren()) do
+		local map = Workspace:FindFirstChild("Temple") or Workspace:FindFirstChild("Temple", true)
+		local folder = Workspace:FindFirstChild("ItemFolder1")
+		local hrp = localPlayer.Character and localPlayer.Character:FindFirstChild("HumanoidRootPart")
+		if map and hrp and folder then
+			for _, can in ipairs(folder:GetChildren()) do
 				if can.Name == "Candle" then
-					hrp.CFrame = can.CFrame
-					task.wait(0.25)
-					local cd = can:FindFirstChildOfClass("ClickDetector")
-					if cd then fireclickdetector(cd) end
+					local cf = can:IsA("BasePart") and can.CFrame or (can:IsA("Model") and can:GetPivot())
+					if cf then
+						hrp.CFrame = cf + Vector3.new(0, 3, 0)
+						task.wait(0.25)
+					end
+					local cd = can:FindFirstChildOfClass("ClickDetector") or can:FindFirstChildWhichIsA("ClickDetector", true)
+					if cd and fireclickdetector then
+						pcall(function() fireclickdetector(cd) end)
+					end
 				end
 			end
 			WindUI:Notify({ Title = "Temple", Content = "Candles collected!", Duration = 3, Icon = "rocket" })
@@ -1658,13 +1664,16 @@ QuestsTab:Button({
 
 QuestsTab:Button({
 	Title = "Laura Skin (Camp)",
-	Desc = "Clicks the hidden puzzle decals inside the Camp chapter to advance the Laura skin quest.",
+	Desc = "Clicks puzzle decals inside the Camp chapter to advance the Laura skin quest.",
 	Callback = function()
-		if Workspace:FindFirstChild("Camp") then
-			for _, value in ipairs(Workspace.Camp:GetDescendants()) do
-				if value:IsA("Decal") and value.Texture == "http://www.roblox.com/asset/?id=6075543224" then
-					local cd = value.Parent and value.Parent:FindFirstChildOfClass("ClickDetector")
-					if cd then fireclickdetector(cd) end
+		local map = Workspace:FindFirstChild("Camp") or Workspace:FindFirstChild("Camp", true)
+		if map then
+			for _, value in ipairs(map:GetDescendants()) do
+				if value:IsA("Decal") and string.find(tostring(value.Texture), "6075543224") then
+					local cd = value.Parent and (value.Parent:FindFirstChildOfClass("ClickDetector") or value.Parent:FindFirstChildWhichIsA("ClickDetector", true))
+					if cd and fireclickdetector then
+						pcall(function() fireclickdetector(cd) end)
+					end
 				end
 			end
 			WindUI:Notify({ Title = "Camp", Content = "Camp puzzle initiated.", Duration = 3, Icon = "rocket" })
@@ -1676,11 +1685,15 @@ QuestsTab:Button({
 
 QuestsTab:Button({
 	Title = "Bela Skin (Mansion)",
-	Desc = "Enables Hard Mode when the Mansion chapter is active to help complete the Bela skin requirements.",
+	Desc = "Enables Hard Mode when the Mansion chapter is active.",
 	Callback = function()
-		if Workspace:FindFirstChild("Mansion") then
+		local map = Workspace:FindFirstChild("Mansion") or Workspace:FindFirstChild("Mansion", true)
+		if map then
 			pcall(function()
-				firesignal(localPlayer.PlayerGui.MainMenu.Title.SettingsMenu.HardModeOn.MouseButton1Click)
+				local btn = localPlayer.PlayerGui.MainMenu.Title.SettingsMenu.HardModeOn
+				if firesignal then
+					firesignal(btn.MouseButton1Click)
+				end
 			end)
 			WindUI:Notify({ Title = "Mansion", Content = "Hard mode enabled & Mansion solver running.", Duration = 3, Icon = "rocket" })
 		else
@@ -1689,24 +1702,33 @@ QuestsTab:Button({
 	end,
 })
 
-QuestsTab:Section({ Title = "Mall & Plant" })
-
 QuestsTab:Button({
 	Title = "Mall: Collect Wrench & Hard Mode",
-	Desc = "Enables Hard Mode and teleports to collect the Wrench in the Mall chapter.",
+	Desc = "Enables Hard Mode and collects the Wrench in the Mall chapter.",
 	Callback = function()
-		if Workspace:FindFirstChild("Mall") then
-			local hrp = localPlayer.Character and localPlayer.Character:FindFirstChild("HumanoidRootPart")
-			if not hrp then return end
+		local map = Workspace:FindFirstChild("Mall") or Workspace:FindFirstChild("Mall", true)
+		local folder = Workspace:FindFirstChild("ItemFolder1")
+		local hrp = localPlayer.Character and localPlayer.Character:FindFirstChild("HumanoidRootPart")
+		if map and hrp then
 			pcall(function()
-				firesignal(localPlayer.PlayerGui.MainMenu.Title.SettingsMenu.HardModeOn.MouseButton1Click)
+				local btn = localPlayer.PlayerGui.MainMenu.Title.SettingsMenu.HardModeOn
+				if firesignal then
+					firesignal(btn.MouseButton1Click)
+				end
 			end)
-			for _, w in ipairs(Workspace.ItemFolder1:GetChildren()) do
-				if w.Name == "Wrench" then
-					hrp.CFrame = w.CFrame
-					task.wait(0.2)
-					local cd = w:FindFirstChild("ClickDetector")
-					if cd then fireclickdetector(cd) end
+			if folder then
+				for _, w in ipairs(folder:GetChildren()) do
+					if w.Name == "Wrench" then
+						local cf = w:IsA("BasePart") and w.CFrame or (w:IsA("Model") and w:GetPivot())
+						if cf then
+							hrp.CFrame = cf + Vector3.new(0, 3, 0)
+							task.wait(0.2)
+						end
+						local cd = w:FindFirstChildOfClass("ClickDetector") or w:FindFirstChildWhichIsA("ClickDetector", true)
+						if cd and fireclickdetector then
+							pcall(function() fireclickdetector(cd) end)
+						end
+					end
 				end
 			end
 			WindUI:Notify({ Title = "Mall", Content = "Wrench collected & Mall routine started.", Duration = 3, Icon = "rocket" })
@@ -1720,27 +1742,28 @@ QuestsTab:Button({
 	Title = "Plant: Auto Collect Items & Hard Mode",
 	Desc = "Enables Hard Mode and collects quest items inside the Plant map.",
 	Callback = function()
-		local plantMap = Workspace:FindFirstChild("Plant")
-		if plantMap then
-			local hrp = localPlayer.Character and localPlayer.Character:FindFirstChild("HumanoidRootPart")
-			if not hrp then return end
+		local map = Workspace:FindFirstChild("Plant") or Workspace:FindFirstChild("Plant", true)
+		local folder = Workspace:FindFirstChild("ItemFolder1")
+		local hrp = localPlayer.Character and localPlayer.Character:FindFirstChild("HumanoidRootPart")
+		if map and hrp then
 			pcall(function()
-				firesignal(localPlayer.PlayerGui.MainMenu.Title.SettingsMenu.HardModeOn.MouseButton1Click)
+				local btn = localPlayer.PlayerGui.MainMenu.Title.SettingsMenu.HardModeOn
+				if firesignal then
+					firesignal(btn.MouseButton1Click)
+				end
 			end)
-			local folder = Workspace:FindFirstChild("ItemFolder1")
 			if folder then
 				for _, item in ipairs(folder:GetChildren()) do
-					if item:IsA("BasePart") then
-						local cd = item:FindFirstChildOfClass("ClickDetector")
-						local pp = item:FindFirstChildOfClass("ProximityPrompt")
-						if cd or pp then
-							hrp.CFrame = item.CFrame + Vector3.new(0, 3, 0)
-							task.wait(0.2)
-							if cd and fireclickdetector then
-								pcall(function() fireclickdetector(cd) end)
-							elseif pp and fireproximityprompt then
-								pcall(function() fireproximityprompt(pp) end)
-							end
+					local part = item:IsA("BasePart") and item or item:FindFirstChildWhichIsA("BasePart", true)
+					local cd = item:FindFirstChildOfClass("ClickDetector") or item:FindFirstChildWhichIsA("ClickDetector", true)
+					local pp = item:FindFirstChildOfClass("ProximityPrompt") or item:FindFirstChildWhichIsA("ProximityPrompt", true)
+					if part and (cd or pp) then
+						hrp.CFrame = part.CFrame + Vector3.new(0, 3, 0)
+						task.wait(0.2)
+						if cd and fireclickdetector then
+							pcall(function() fireclickdetector(cd) end)
+						elseif pp and fireproximityprompt then
+							pcall(function() fireproximityprompt(pp) end)
 						end
 					end
 				end
@@ -1752,20 +1775,22 @@ QuestsTab:Button({
 	end,
 })
 
-QuestsTab:Section({ Title = "Events & Extra Chapters" })
-
 QuestsTab:Button({
 	Title = "The Hunt: Complete Past",
 	Desc = "Teleports to the YellowKey inside TimeTravel and triggers its ProximityPrompt.",
 	Callback = function()
-		if Workspace:FindFirstChild("TimeTravel") then
-			local hrp = localPlayer.Character and localPlayer.Character:FindFirstChild("HumanoidRootPart")
-			if not hrp then return end
-			for _, yk in ipairs(Workspace.ItemFolder1:GetChildren()) do
+		local map = Workspace:FindFirstChild("TimeTravel") or Workspace:FindFirstChild("TimeTravel", true)
+		local folder = Workspace:FindFirstChild("ItemFolder1")
+		local hrp = localPlayer.Character and localPlayer.Character:FindFirstChild("HumanoidRootPart")
+		if map and hrp and folder then
+			for _, yk in ipairs(folder:GetChildren()) do
 				if yk.Name == "YellowKey" and yk:FindFirstChild("Item") then
-					hrp.CFrame = yk.Item.CFrame
+					hrp.CFrame = yk.Item.CFrame + Vector3.new(0, 3, 0)
 					task.wait(0.2)
-					fireproximityprompt(yk.Item:FindFirstChild("ProximityPrompt"))
+					local pp = yk.Item:FindFirstChildOfClass("ProximityPrompt")
+					if pp and fireproximityprompt then
+						pcall(function() fireproximityprompt(pp) end)
+					end
 				end
 			end
 			WindUI:Notify({ Title = "The Hunt", Content = "Past section triggered.", Duration = 3, Icon = "rocket" })
@@ -1777,17 +1802,23 @@ QuestsTab:Button({
 
 QuestsTab:Button({
 	Title = "Docks: Collect Crawling Trap Candles",
-	Desc = "Collects quest candles in the Docks chapter to progress the Crawling Trap unlock.",
+	Desc = "Collects quest candles in the Docks chapter to progress Crawling Trap.",
 	Callback = function()
-		if Workspace:FindFirstChild("Docks") then
-			local hrp = localPlayer.Character and localPlayer.Character:FindFirstChild("HumanoidRootPart")
-			if not hrp then return end
-			for _, candle in ipairs(Workspace.ItemFolder1:GetChildren()) do
+		local map = Workspace:FindFirstChild("Docks") or Workspace:FindFirstChild("Docks", true)
+		local folder = Workspace:FindFirstChild("ItemFolder1")
+		local hrp = localPlayer.Character and localPlayer.Character:FindFirstChild("HumanoidRootPart")
+		if map and hrp and folder then
+			for _, candle in ipairs(folder:GetChildren()) do
 				if candle.Name == "Candle" then
-					hrp.CFrame = candle.CFrame + Vector3.new(0, 3, 0)
-					task.wait(0.2)
-					local cd = candle:FindFirstChildOfClass("ClickDetector")
-					if cd then fireclickdetector(cd) end
+					local cf = candle:IsA("BasePart") and candle.CFrame or (candle:IsA("Model") and candle:GetPivot())
+					if cf then
+						hrp.CFrame = cf + Vector3.new(0, 3, 0)
+						task.wait(0.2)
+					end
+					local cd = candle:FindFirstChildOfClass("ClickDetector") or candle:FindFirstChildWhichIsA("ClickDetector", true)
+					if cd and fireclickdetector then
+						pcall(function() fireclickdetector(cd) end)
+					end
 				end
 			end
 			WindUI:Notify({ Title = "Docks", Content = "Crawling Trap sequence initiated.", Duration = 3, Icon = "rocket" })
@@ -1801,9 +1832,13 @@ QuestsTab:Button({
 	Title = "Holiday Spirit: Theater Hard Mode",
 	Desc = "Enables Hard Mode in the menu when the Theater chapter is loaded.",
 	Callback = function()
-		if Workspace:FindFirstChild("Theater") then
+		local map = Workspace:FindFirstChild("Theater") or Workspace:FindFirstChild("Theater", true)
+		if map then
 			pcall(function()
-				firesignal(localPlayer.PlayerGui.MainMenu.Title.SettingsMenu.HardModeOn.MouseButton1Click)
+				local btn = localPlayer.PlayerGui.MainMenu.Title.SettingsMenu.HardModeOn
+				if firesignal then
+					firesignal(btn.MouseButton1Click)
+				end
 			end)
 			WindUI:Notify({ Title = "Holiday Spirit", Content = "Hard mode enabled & Theater routine started.", Duration = 3, Icon = "rocket" })
 		else
@@ -1816,12 +1851,19 @@ QuestsTab:Button({
 	Title = "Decay: Grab Bunny Crossbow",
 	Desc = "Teleports to the Crossbow in the Bunny chapter and triggers its ProximityPrompt.",
 	Callback = function()
-		if Workspace:FindFirstChild("Bunny") then
-			local hrp = localPlayer.Character and localPlayer.Character:FindFirstChild("HumanoidRootPart")
-			if hrp and Workspace.ItemFolder1:FindFirstChild("Crossbow") then
-				hrp.CFrame = Workspace.ItemFolder1.Crossbow.CFrame
+		local map = Workspace:FindFirstChild("Bunny") or Workspace:FindFirstChild("Bunny", true)
+		local folder = Workspace:FindFirstChild("ItemFolder1")
+		local hrp = localPlayer.Character and localPlayer.Character:FindFirstChild("HumanoidRootPart")
+		if map and hrp and folder and folder:FindFirstChild("Crossbow") then
+			local cbItem = folder.Crossbow
+			local cf = cbItem:IsA("BasePart") and cbItem.CFrame or (cbItem:IsA("Model") and cbItem:GetPivot())
+			if cf then
+				hrp.CFrame = cf + Vector3.new(0, 3, 0)
 				task.wait(0.3)
-				fireproximityprompt(Workspace.ItemFolder1.Crossbow.ProximityPrompt)
+			end
+			local pp = cbItem:FindFirstChildOfClass("ProximityPrompt") or cbItem:FindFirstChildWhichIsA("ProximityPrompt", true)
+			if pp and fireproximityprompt then
+				pcall(function() fireproximityprompt(pp) end)
 			end
 			WindUI:Notify({ Title = "Decay", Content = "Crossbow acquired & routine started.", Duration = 3, Icon = "rocket" })
 		else
@@ -1834,7 +1876,9 @@ QuestsTab:Button({
 	Title = "Delirium: Safety Platform",
 	Desc = "Spawns an anchored platform above ForestPart1 in Delirium and teleports you onto it.",
 	Callback = function()
-		if Workspace:FindFirstChild("LoadedMap") and Workspace.LoadedMap:FindFirstChild("ForestPart1") then
+		local loaded = Workspace:FindFirstChild("LoadedMap")
+		local forest = loaded and loaded:FindFirstChild("ForestPart1")
+		if forest then
 			local part = Instance.new("Part")
 			part.Parent = Workspace
 			part.Size = Vector3.new(10, 1.5, 10)
@@ -1845,11 +1889,6 @@ QuestsTab:Button({
 				root.CFrame = part.CFrame + Vector3.new(0, 3, 0)
 			end
 			WindUI:Notify({ Title = "Delirium", Content = "Teleported to safety platform.", Duration = 3, Icon = "rocket" })
-		else
-			WindUI:Notify({ Title = "Delirium", Content = "Delirium map not detected!", Duration = 3, Icon = "rocket" })
-		end
-	end,
-})
 		else
 			WindUI:Notify({ Title = "Delirium", Content = "Delirium map not detected!", Duration = 3, Icon = "rocket" })
 		end
