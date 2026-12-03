@@ -768,6 +768,32 @@ MainTab:Toggle({
 	end,
 })
 
+local godMode3Active = false
+MainTab:Toggle({
+	Title = "God Mode 3 (Piggy Stunners Only)",
+	Desc = "Removes touch triggers from friendly/stunner NPCs that require a tool so they cannot stun you.",
+	Value = false,
+	Callback = function(Value)
+		godMode3Active = Value
+		if Value then
+			task.spawn(function()
+				while godMode3Active do
+					for _, obj in ipairs(Workspace:GetDescendants()) do
+						if obj:FindFirstChild("Enemy") and obj:FindFirstChild("HumanoidRootPart") and obj:FindFirstChild("ToolRequired") then
+							for _, er in ipairs(obj:GetChildren()) do
+								if er:IsA("TouchTransmitter") then
+									er:Destroy()
+								end
+							end
+						end
+					end
+					task.wait(1.5)
+				end
+			end)
+		end
+	end,
+})
+
 local disableTrapsActive = false
 MainTab:Toggle({
 	Title = "Disable Traps",
@@ -994,6 +1020,142 @@ EspTab:Toggle({
 			for _, obj in ipairs(Workspace:GetDescendants()) do
 				if obj.Name == "CHICKEN" then
 					obj:Destroy()
+				end
+			end
+		end
+	end,
+})
+
+local trapsEspActive = false
+EspTab:Toggle({
+	Title = "Traps ESP",
+	Desc = "Highlights all traps inside ItemFolder1 with a white outline.",
+	Value = false,
+	Callback = function(Value)
+		trapsEspActive = Value
+		if Value then
+			task.spawn(function()
+				while trapsEspActive do
+					local folder = Workspace:FindFirstChild("ItemFolder1")
+					if folder then
+						for _, item in ipairs(folder:GetDescendants()) do
+							if not item:FindFirstChild("CHICKEN4") and string.find(item.Name, "Trap") then
+								local highlight = Instance.new("Highlight")
+								highlight.Name = "CHICKEN4"
+								highlight.FillTransparency = 0.5
+								highlight.OutlineColor = Color3.fromRGB(0, 0, 0)
+								highlight.OutlineTransparency = 0.5
+								highlight.FillColor = Color3.fromRGB(255, 255, 255)
+								highlight.Adornee = item
+								highlight.Parent = item
+							end
+						end
+					end
+					task.wait(1.5)
+				end
+			end)
+		else
+			local folder = Workspace:FindFirstChild("ItemFolder1")
+			if folder then
+				for _, v in ipairs(folder:GetDescendants()) do
+					if v.Name == "CHICKEN4" then
+						v:Destroy()
+					end
+				end
+			end
+		end
+	end,
+})
+
+local traitorEspActive = false
+local traitorConns = {}
+EspTab:Toggle({
+	Title = "Traitor ESP",
+	Desc = "Highlights any player with a Traitor tag in orange and shows their display name.",
+	Value = false,
+	Callback = function(Value)
+		traitorEspActive = Value
+		if Value then
+			local function attachTraitorEsp(char, plr)
+				if not char or char:FindFirstChild("TraitorESP_HL") then return end
+				local hl = Instance.new("Highlight")
+				hl.Name = "TraitorESP_HL"
+				hl.Adornee = char
+				hl.FillColor = Color3.fromRGB(255, 140, 0)
+				hl.FillTransparency = 0.5
+				hl.OutlineColor = Color3.fromRGB(255, 255, 255)
+				hl.OutlineTransparency = 0.5
+				hl.Parent = char
+
+				local adornee = char.PrimaryPart or char:FindFirstChildWhichIsA("BasePart")
+				if adornee then
+					local bb = Instance.new("BillboardGui")
+					bb.Name = "TraitorESP_BB"
+					bb.Size = UDim2.new(0, 120, 0, 36)
+					bb.AlwaysOnTop = true
+					bb.StudsOffset = Vector3.new(0, 3.5, 0)
+					bb.Adornee = adornee
+					bb.Parent = char
+
+					local lbl = Instance.new("TextLabel")
+					lbl.Size = UDim2.new(1, 0, 1, 0)
+					lbl.BackgroundTransparency = 1
+					lbl.Text = plr.DisplayName
+					lbl.TextColor3 = Color3.fromRGB(255, 255, 255)
+					lbl.TextStrokeColor3 = Color3.fromRGB(0, 0, 0)
+					lbl.TextStrokeTransparency = 0.5
+					lbl.Font = Enum.Font.GothamBold
+					lbl.TextSize = 14
+					lbl.Parent = bb
+				end
+			end
+
+			local function hookPlayer(plr)
+				if traitorConns[plr] then return end
+				traitorConns[plr] = plr.CharacterAdded:Connect(function(char)
+					if not traitorEspActive then return end
+					if char:FindFirstChild("Traitor") then
+						attachTraitorEsp(char, plr)
+					end
+					char.ChildAdded:Connect(function(child)
+						if traitorEspActive and child.Name == "Traitor" then
+							attachTraitorEsp(char, plr)
+						end
+					end)
+				end)
+				if plr.Character then
+					if plr.Character:FindFirstChild("Traitor") then
+						attachTraitorEsp(plr.Character, plr)
+					end
+					plr.Character.ChildAdded:Connect(function(child)
+						if traitorEspActive and child.Name == "Traitor" then
+							attachTraitorEsp(plr.Character, plr)
+						end
+					end)
+				end
+			end
+
+			for _, plr in ipairs(Players:GetPlayers()) do
+				hookPlayer(plr)
+			end
+			traitorConns._added = Players.PlayerAdded:Connect(hookPlayer)
+		else
+			if traitorConns._added then
+				traitorConns._added:Disconnect()
+			end
+			for k, conn in pairs(traitorConns) do
+				if k ~= "_added" and conn and conn.Disconnect then
+					conn:Disconnect()
+				end
+			end
+			table.clear(traitorConns)
+
+			for _, plr in ipairs(Players:GetPlayers()) do
+				if plr.Character then
+					local hl = plr.Character:FindFirstChild("TraitorESP_HL")
+					local bb = plr.Character:FindFirstChild("TraitorESP_BB")
+					if hl then hl:Destroy() end
+					if bb then bb:Destroy() end
 				end
 			end
 		end
@@ -1266,6 +1428,43 @@ TrollingTab:Button({
 	end,
 })
 
+TrollingTab:Button({
+	Title = "Kill Piggy Bots Tool (FE)",
+	Desc = "Gives you a tool to launch non-anchored Piggy bots into the void on click (excludes Mr. P and Duocara).",
+	Callback = function()
+		local backpack = localPlayer:WaitForChild("Backpack")
+		if backpack:FindFirstChild("Kill Piggy Bots Tool") then
+			backpack["Kill Piggy Bots Tool"]:Destroy()
+		end
+
+		local ft = Instance.new("Tool")
+		ft.Name = "Kill Piggy Bots Tool"
+		ft.RequiresHandle = false
+		ft.Parent = backpack
+
+		ft.Activated:Connect(function()
+			local obj = mouse.Target
+			if not obj or obj.Anchored or obj:FindFirstChildOfClass("BodyVelocity") then return end
+
+			local root = obj.Parent and obj.Parent:FindFirstChild("HumanoidRootPart")
+			local hum = obj.Parent and obj.Parent:FindFirstChildOfClass("Humanoid")
+			if root and hum and obj.Parent.Name ~= "Prototype" then
+				for _, v in ipairs(obj.Parent:GetDescendants()) do
+					if v:IsA("BasePart") and v.CanCollide then
+						v.CanCollide = false
+					end
+				end
+				hum.PlatformStand = true
+				local bv = Instance.new("BodyVelocity")
+				bv.Velocity = Vector3.new(0, -1000, 0)
+				bv.MaxForce = Vector3.new(math.huge, math.huge, math.huge)
+				bv.P = math.huge
+				bv.Parent = root
+			end
+		end)
+	end,
+})
+
 local spinBotsActive = false
 TrollingTab:Toggle({
 	Title = "Spin Piggy Bots",
@@ -1358,6 +1557,442 @@ TrollingTab:Button({
 			ReplicatedStorage.Remotes.NewVote:FireServer("Map", "Distraction")
 			WindUI:Notify({ Title = "Control Bots", Content = "Voted for Distraction!", Duration = 2, Icon = "rocket" })
 		end)
+	end,
+})
+
+FarmTab:Button({
+	Title = "Teleport To Piggy Lobby",
+	Desc = "Teleports you to the Piggy waiting room.",
+	Callback = function()
+		local hrp = localPlayer.Character and localPlayer.Character:FindFirstChild("HumanoidRootPart")
+		if hrp then
+			hrp.CFrame = CFrame.new(-368.912445, -3.70697975, -88.2102509)
+		end
+	end,
+})
+
+FarmTab:Button({
+	Title = "Teleport To Player Lobby",
+	Desc = "Teleports you to the dead players lobby.",
+	Callback = function()
+		local hrp = localPlayer.Character and localPlayer.Character:FindFirstChild("HumanoidRootPart")
+		if hrp then
+			hrp.CFrame = CFrame.new(-462.430878, -26.8999672, -92.9122467)
+		end
+	end,
+})
+
+FarmTab:Button({
+	Title = "Teleport To Main Menu",
+	Desc = "Teleports you to the Main Menu area and ensures the ground below you has collision.",
+	Callback = function()
+		local char = localPlayer.Character
+		local hrp = char and char:FindFirstChild("HumanoidRootPart")
+		if not hrp then return end
+
+		hrp.CFrame = CFrame.new(-458.074951, -9.62249565, 8.91219902)
+		task.wait(0.1)
+
+		local params = RaycastParams.new()
+		params.FilterDescendantsInstances = { char }
+		params.FilterType = Enum.RaycastFilterType.Blacklist
+
+		local hit = Workspace:Raycast(hrp.Position, Vector3.new(0, -15, 0), params)
+		if hit and hit.Instance and hit.Instance:IsA("BasePart") then
+			hit.Instance.CanCollide = true
+		end
+	end,
+})
+
+FarmTab:Button({
+	Title = "Build Mode Map Stealer",
+	Desc = "Saves BuildModel blocks to a JSON file in your executor workspace.",
+	Callback = function()
+		local HttpService = game:GetService("HttpService")
+		local build = Workspace:FindFirstChild("BuildModel")
+		if not build then
+			WindUI:Notify({ Title = "Build Stealer", Content = "BuildModel not found in Workspace.", Duration = 3, Icon = "rocket" })
+			return
+		end
+		if not writefile then
+			WindUI:Notify({ Title = "Build Stealer", Content = "writefile is not supported by this executor.", Duration = 3, Icon = "rocket" })
+			return
+		end
+
+		local data = {}
+		for _, object in ipairs(build:GetChildren()) do
+			local part = object:FindFirstChild("Base") or object:FindFirstChild("ColorPart")
+			if part and part:IsA("BasePart") then
+				table.insert(data, {
+					Name = object.Name,
+					CFrame = { X = part.CFrame.X, Y = part.CFrame.Y, Z = part.CFrame.Z },
+					Material = part.Material.Name,
+					Color = part.BrickColor.Number,
+					Size = { X = part.Size.X, Y = part.Size.Y, Z = part.Size.Z },
+					Rotation = { X = part.Rotation.X, Y = part.Rotation.Y, Z = part.Rotation.Z },
+				})
+			end
+		end
+
+		local fileName = "BuildData_" .. tostring(os.time()) .. ".json"
+		pcall(function()
+			writefile(fileName, HttpService:JSONEncode(data))
+			WindUI:Notify({ Title = "Build Stealer", Content = "Saved " .. #data .. " parts to " .. fileName, Duration = 4, Icon = "rocket" })
+		end)
+	end,
+})
+
+FarmTab:Button({
+	Title = "Items Gui / Unlocker [REWORK]",
+	Desc = "Opens the Veno Hub Items GUI with ITEMS COLLECTER and ITEMS UNLOCKER tabs, item previews, auto-collect, and lock unlocking.",
+	Callback = function()
+		local PlayersService = game:GetService("Players")
+		local UIS = game:GetService("UserInputService")
+		local targetParent = gethui and gethui() or game:GetService("CoreGui")
+
+		local existing = targetParent:FindFirstChild("PiggyGui")
+		if existing then
+			existing:Destroy()
+		end
+
+		local PiggyGui = Instance.new("ScreenGui")
+		PiggyGui.Name = "PiggyGui"
+		PiggyGui.Parent = targetParent
+		PiggyGui.ResetOnSpawn = false
+		PiggyGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+
+		local Frame = Instance.new("Frame", PiggyGui)
+		Frame.Name = "MainFrame"
+		Frame.BackgroundColor3 = Color3.fromRGB(24, 24, 27)
+		Frame.Position = UDim2.new(0.21, 10, 0.05, 0)
+		Frame.Size = UDim2.new(0, 450, 0, 320)
+		Frame.Visible = true
+		Frame.Active = true
+		Frame.BorderSizePixel = 0
+
+		local FrameCorner = Instance.new("UICorner", Frame)
+		FrameCorner.CornerRadius = UDim.new(0, 10)
+
+		local FrameStroke = Instance.new("UIStroke", Frame)
+		FrameStroke.Color = Color3.fromRGB(250, 204, 21)
+		FrameStroke.Thickness = 1.5
+
+		local TitleBar = Instance.new("Frame", Frame)
+		TitleBar.Size = UDim2.new(1, 0, 0, 40)
+		TitleBar.BackgroundColor3 = Color3.fromRGB(16, 16, 16)
+		TitleBar.BorderSizePixel = 0
+
+		local TitleBarCorner = Instance.new("UICorner", TitleBar)
+		TitleBarCorner.CornerRadius = UDim.new(0, 10)
+
+		local TitlePatch = Instance.new("Frame", TitleBar)
+		TitlePatch.Size = UDim2.new(1, 0, 0.5, 0)
+		TitlePatch.Position = UDim2.new(0, 0, 0.5, 0)
+		TitlePatch.BackgroundColor3 = Color3.fromRGB(16, 16, 16)
+		TitlePatch.BorderSizePixel = 0
+
+		local TitleLabel = Instance.new("TextLabel", TitleBar)
+		TitleLabel.Size = UDim2.new(1, -100, 1, 0)
+		TitleLabel.Position = UDim2.new(0, 15, 0, 0)
+		TitleLabel.BackgroundTransparency = 1
+		TitleLabel.Text = "Items Gui (Boost Hub)"
+		TitleLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+		TitleLabel.Font = Enum.Font.GothamBold
+		TitleLabel.TextSize = 15
+		TitleLabel.TextXAlignment = Enum.TextXAlignment.Left
+
+		local CloseBtn = Instance.new("TextButton", TitleBar)
+		CloseBtn.Size = UDim2.new(0, 22, 0, 22)
+		CloseBtn.Position = UDim2.new(1, -28, 0.5, -11)
+		CloseBtn.Text = "X"
+		CloseBtn.BackgroundColor3 = Color3.fromRGB(220, 50, 50)
+		CloseBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+		CloseBtn.Font = Enum.Font.GothamBold
+		CloseBtn.TextSize = 11
+		CloseBtn.BorderSizePixel = 0
+		Instance.new("UICorner", CloseBtn).CornerRadius = UDim.new(1, 0)
+
+		CloseBtn.MouseButton1Click:Connect(function()
+			Frame.Visible = false
+		end)
+
+		local TabFrame = Instance.new("Frame", Frame)
+		TabFrame.Size = UDim2.new(1, 0, 0, 30)
+		TabFrame.Position = UDim2.new(0, 0, 0, 40)
+		TabFrame.BackgroundColor3 = Color3.fromRGB(24, 24, 27)
+		TabFrame.BorderSizePixel = 0
+
+		local currentMode = "Items"
+
+		local function createTab(name, pos)
+			local btn = Instance.new("TextButton", TabFrame)
+			btn.Size = UDim2.new(0.5, 0, 1, 0)
+			btn.Position = UDim2.new(pos, 0, 0, 0)
+			btn.Text = name
+			btn.BackgroundColor3 = Color3.fromRGB(39, 39, 42)
+			btn.TextColor3 = Color3.fromRGB(255, 255, 255)
+			btn.Font = Enum.Font.GothamBold
+			btn.TextSize = 12
+			btn.BorderSizePixel = 0
+			return btn
+		end
+
+		local ItemsTab = createTab("ITEMS COLLECTER", 0)
+		local UnlocksTab = createTab("ITEMS UNLOCKER", 0.5)
+
+		local ScrollingFrame = Instance.new("ScrollingFrame", Frame)
+		ScrollingFrame.Name = "ScrollingFrame"
+		ScrollingFrame.BackgroundTransparency = 1
+		ScrollingFrame.Position = UDim2.new(0, 10, 0, 75)
+		ScrollingFrame.Size = UDim2.new(1, -20, 1, -105)
+		ScrollingFrame.CanvasSize = UDim2.new(0, 0, 0, 0)
+		ScrollingFrame.ScrollBarThickness = 4
+		ScrollingFrame.ScrollBarImageColor3 = Color3.fromRGB(250, 204, 21)
+		ScrollingFrame.AutomaticCanvasSize = Enum.AutomaticSize.Y
+		ScrollingFrame.BorderSizePixel = 0
+
+		local UIGridLayout = Instance.new("UIGridLayout", ScrollingFrame)
+		UIGridLayout.CellSize = UDim2.new(0, 95, 0, 100)
+		UIGridLayout.CellPadding = UDim2.new(0, 8, 0, 8)
+		UIGridLayout.SortOrder = Enum.SortOrder.Name
+
+		local function updateTabs()
+			ItemsTab.BackgroundColor3 = currentMode == "Items" and Color3.fromRGB(234, 179, 8) or Color3.fromRGB(39, 39, 42)
+			ItemsTab.TextColor3 = currentMode == "Items" and Color3.fromRGB(16, 16, 16) or Color3.fromRGB(255, 255, 255)
+			UnlocksTab.BackgroundColor3 = currentMode == "Unlocks" and Color3.fromRGB(234, 179, 8) or Color3.fromRGB(39, 39, 42)
+			UnlocksTab.TextColor3 = currentMode == "Unlocks" and Color3.fromRGB(16, 16, 16) or Color3.fromRGB(255, 255, 255)
+			for _, child in ipairs(ScrollingFrame:GetChildren()) do
+				if child:IsA("TextButton") then
+					child:Destroy()
+				end
+			end
+		end
+
+		ItemsTab.MouseButton1Click:Connect(function()
+			currentMode = "Items"
+			updateTabs()
+		end)
+		UnlocksTab.MouseButton1Click:Connect(function()
+			currentMode = "Unlocks"
+			updateTabs()
+		end)
+
+		local Footer = Instance.new("Frame", Frame)
+		Footer.Name = "Footer"
+		Footer.Size = UDim2.new(1, 0, 0, 24)
+		Footer.Position = UDim2.new(0, 0, 1, -24)
+		Footer.BackgroundColor3 = Color3.fromRGB(16, 16, 16)
+		Footer.BorderSizePixel = 0
+
+		local ItemCountLabel = Instance.new("TextLabel", Footer)
+		ItemCountLabel.Size = UDim2.new(1, -10, 1, 0)
+		ItemCountLabel.Position = UDim2.new(0, 10, 0, 0)
+		ItemCountLabel.BackgroundTransparency = 1
+		ItemCountLabel.Text = "Scanning..."
+		ItemCountLabel.TextColor3 = Color3.fromRGB(250, 204, 21)
+		ItemCountLabel.Font = Enum.Font.Gotham
+		ItemCountLabel.TextSize = 11
+		ItemCountLabel.TextXAlignment = Enum.TextXAlignment.Left
+
+		local ToggleButton = Instance.new("TextButton", PiggyGui)
+		ToggleButton.Size = UDim2.new(0, 56, 0, 56)
+		ToggleButton.Position = UDim2.new(0.85, 0, 0.13, 0)
+		ToggleButton.Text = "⭐"
+		ToggleButton.BackgroundColor3 = Color3.fromRGB(24, 24, 27)
+		ToggleButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+		ToggleButton.BackgroundTransparency = 0.2
+		ToggleButton.Font = Enum.Font.GothamBold
+		ToggleButton.TextSize = 24
+		ToggleButton.Active = true
+		Instance.new("UICorner", ToggleButton).CornerRadius = UDim.new(0, 12)
+
+		local dragging = false
+		local dragInput, dragStart, startPos
+		local dragThreshold = 5
+		local hasMoved = false
+
+		local function updateDrag(input)
+			local delta = input.Position - dragStart
+			if delta.Magnitude > dragThreshold then
+				hasMoved = true
+			end
+			ToggleButton.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+		end
+
+		ToggleButton.InputBegan:Connect(function(input)
+			if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+				dragging = true
+				hasMoved = false
+				dragStart = input.Position
+				startPos = ToggleButton.Position
+				input.Changed:Connect(function()
+					if input.UserInputState == Enum.UserInputState.End then
+						dragging = false
+					end
+				end)
+			end
+		end)
+
+		ToggleButton.InputChanged:Connect(function(input)
+			if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+				dragInput = input
+			end
+		end)
+
+		UIS.InputChanged:Connect(function(input)
+			if input == dragInput and dragging then
+				updateDrag(input)
+			end
+		end)
+
+		ToggleButton.MouseButton1Up:Connect(function()
+			if not hasMoved then
+				Frame.Visible = not Frame.Visible
+			end
+		end)
+
+		local function buildItemFrame(item)
+			local ItemFrame = Instance.new("TextButton", ScrollingFrame)
+			ItemFrame.Name = item.Name
+			ItemFrame.BackgroundColor3 = Color3.fromRGB(39, 39, 42)
+			ItemFrame.Size = UDim2.new(0, 100, 0, 100)
+			ItemFrame.Text = ""
+			Instance.new("UICorner", ItemFrame).CornerRadius = UDim.new(0, 8)
+
+			local View = Instance.new("ViewportFrame", ItemFrame)
+			View.Size = UDim2.new(1, 0, 1, -24)
+			View.BackgroundTransparency = 1
+			pcall(function()
+				local viewportclone = item:Clone()
+				viewportclone.Parent = View
+				local cam = Instance.new("Camera", View)
+				local objectPosition = item:IsA("Model") and item:GetPivot().Position or (item:IsA("BasePart") and item.Position or Vector3.zero)
+				cam.CFrame = CFrame.new(objectPosition + Vector3.new(0, 3, 1), objectPosition)
+				View.CurrentCamera = cam
+			end)
+
+			local NameLabel = Instance.new("TextLabel", ItemFrame)
+			NameLabel.Size = UDim2.new(1, 0, 0, 24)
+			NameLabel.Position = UDim2.new(0, 0, 1, -24)
+			NameLabel.BackgroundColor3 = Color3.fromRGB(16, 16, 16)
+			NameLabel.Text = item.Name
+			NameLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+			NameLabel.Font = Enum.Font.Gotham
+			NameLabel.TextSize = 10
+
+			ItemFrame.MouseButton1Click:Connect(function()
+				local character = PlayersService.LocalPlayer.Character
+				local hrp = character and character:FindFirstChild("HumanoidRootPart")
+				if hrp and item and item.Parent then
+					local originalPos = hrp.CFrame
+					local targetPos = item:IsA("BasePart") and item.CFrame or (item:IsA("Model") and item:GetPivot() or nil)
+					if targetPos then
+						hrp.CFrame = targetPos + Vector3.new(0, 2, 0)
+						task.wait(0.15)
+					end
+					local interact = item:FindFirstChildOfClass("ClickDetector") or item:FindFirstChildOfClass("ProximityPrompt")
+					if interact then
+						pcall(function()
+							if interact:IsA("ClickDetector") and fireclickdetector then
+								fireclickdetector(interact)
+							elseif interact:IsA("ProximityPrompt") and fireproximityprompt then
+								fireproximityprompt(interact)
+							end
+						end)
+					end
+					task.wait(0.05)
+					if currentMode == "Unlocks" then
+						for _, lock in ipairs(Workspace:GetDescendants()) do
+							if lock:IsA("StringValue") and lock.Value == item.Name then
+								for _, click in ipairs(lock.Parent:GetDescendants()) do
+									if click:IsA("ClickDetector") then
+										local clickCF
+										if click.Parent:IsA("Model") then
+											clickCF = click.Parent.PrimaryPart and click.Parent.PrimaryPart.CFrame or click.Parent:GetPivot()
+										elseif click.Parent:IsA("BasePart") then
+											clickCF = click.Parent.CFrame
+										end
+										if clickCF then
+											hrp.CFrame = clickCF + Vector3.new(0, 2, 0)
+											task.wait(0.05)
+										end
+										if fireclickdetector then
+											pcall(function() fireclickdetector(click) end)
+										end
+										task.wait(0.05)
+										break
+									end
+								end
+							end
+						end
+					end
+					hrp.CFrame = originalPos
+				end
+			end)
+		end
+
+		updateTabs()
+
+		task.spawn(function()
+			while PiggyGui.Parent do
+				if Frame.Visible then
+					local folder = Workspace:FindFirstChild("ItemFolder1")
+					if folder then
+						local validItems = {}
+						local locks = {}
+						if currentMode == "Unlocks" then
+							for _, v in ipairs(Workspace:GetDescendants()) do
+								if v:IsA("StringValue") then
+									table.insert(locks, v)
+								end
+							end
+						end
+
+						for _, obj in ipairs(folder:GetChildren()) do
+							local hasPrompt = obj:FindFirstChildOfClass("ClickDetector") or obj:FindFirstChildOfClass("ProximityPrompt")
+							local isHidden = obj:IsA("BasePart") and obj.Transparency == 1
+							if hasPrompt and not isHidden then
+								if currentMode == "Unlocks" then
+									for _, lock in ipairs(locks) do
+										if lock.Value == obj.Name then
+											table.insert(validItems, obj)
+											break
+										end
+									end
+								else
+									table.insert(validItems, obj)
+								end
+							end
+						end
+
+						ItemCountLabel.Text = #validItems .. " " .. currentMode .. " found"
+
+						for _, item in ipairs(validItems) do
+							if not ScrollingFrame:FindFirstChild(item.Name) then
+								buildItemFrame(item)
+							end
+						end
+						for _, child in ipairs(ScrollingFrame:GetChildren()) do
+							if child:IsA("TextButton") then
+								local stillValid = false
+								for _, v in ipairs(validItems) do
+									if v.Name == child.Name then
+										stillValid = true
+										break
+									end
+								end
+								if not stillValid then
+									child:Destroy()
+								end
+							end
+						end
+					end
+				end
+				task.wait(1)
+			end
+		end)
+
+		WindUI:Notify({ Title = "Items GUI", Content = "Opened Items GUI / Unlocker!", Duration = 3, Icon = "rocket" })
 	end,
 })
 
@@ -1892,5 +2527,83 @@ QuestsTab:Button({
 		else
 			WindUI:Notify({ Title = "Delirium", Content = "Delirium map not detected!", Duration = 3, Icon = "rocket" })
 		end
+	end,
+})
+
+QuestsTab:Button({
+	Title = "The Hunt: Complete Future",
+	Desc = "Collects ElevatorKey in TimeTravel and clicks nearby ClickDetectors in the Future section.",
+	Callback = function()
+		local map = Workspace:FindFirstChild("TimeTravel") or Workspace:FindFirstChild("TimeTravel", true)
+		local folder = Workspace:FindFirstChild("ItemFolder1")
+		local hrp = localPlayer.Character and localPlayer.Character:FindFirstChild("HumanoidRootPart")
+		if not (map and hrp and folder) then
+			WindUI:Notify({ Title = "The Hunt", Content = "TimeTravel map not detected!", Duration = 3, Icon = "rocket" })
+			return
+		end
+
+		for _, elek in ipairs(folder:GetChildren()) do
+			if elek.Name == "ElevatorKey" and elek:FindFirstChild("Item") then
+				hrp.CFrame = elek.Item.CFrame + Vector3.new(0, 3, 0)
+				task.wait(0.3)
+				local pp = elek.Item:FindFirstChildOfClass("ProximityPrompt")
+				if pp and fireproximityprompt then
+					pcall(function() fireproximityprompt(pp) end)
+				end
+			end
+		end
+
+		for _, cf in ipairs({
+			CFrame.new(548.789856, 408.825012, 287.943878),
+			CFrame.new(413.911926, 408.199982, 396.380157),
+			CFrame.new(538.059875, 424.45929, 351.074829),
+		}) do
+			hrp.CFrame = cf
+			task.wait(0.25)
+			for _, desc in ipairs(Workspace:GetDescendants()) do
+				if desc:IsA("ClickDetector") and desc.Parent and desc.Parent:IsA("BasePart") then
+					if (hrp.Position - desc.Parent.Position).Magnitude < 40 and fireclickdetector then
+						pcall(function() fireclickdetector(desc) end)
+						break
+					end
+				end
+			end
+		end
+		WindUI:Notify({ Title = "The Hunt", Content = "Future steps triggered.", Duration = 3, Icon = "rocket" })
+	end,
+})
+
+QuestsTab:Button({
+	Title = "Teleport To PIGGY.EXE HouseHold",
+	Desc = "Teleports you to the PIGGY.EXE place (17687435907).",
+	Callback = function()
+		pcall(function()
+			game:GetService("TeleportService"):Teleport(17687435907, localPlayer)
+		end)
+	end,
+})
+
+QuestsTab:Button({
+	Title = "PIGGY.EXE: Auto Win",
+	Desc = "Collects items in ItemFolder1 and teleports to the PIGGY.EXE escape position.",
+	Callback = function()
+		local hrp = localPlayer.Character and localPlayer.Character:FindFirstChild("HumanoidRootPart")
+		local folder = Workspace:FindFirstChild("ItemFolder1")
+		if not hrp then return end
+
+		if folder then
+			for _, key in ipairs(folder:GetChildren()) do
+				local cf = key:IsA("BasePart") and key.CFrame or (key:IsA("Model") and key:GetPivot())
+				if cf then
+					hrp.CFrame = cf + Vector3.new(0, 2, 0)
+					task.wait(0.15)
+				end
+				local cd = key:FindFirstChildOfClass("ClickDetector") or key:FindFirstChildWhichIsA("ClickDetector", true)
+				if cd and fireclickdetector then
+					pcall(function() fireclickdetector(cd) end)
+				end
+			end
+		end
+		hrp.CFrame = CFrame.new(184.999969, 17.5, -98)
 	end,
 })
