@@ -84,7 +84,7 @@ WindUI:AddTheme({
 local Window = WindUI:CreateWindow({
 	Title = "Boost Hub",
 	Icon = "rocket",
-	Author = "Control Bots | Boost Hub Utilities",
+	Author = "v1.3.0 | made by xeavz",
 	Folder = "BoostHub_ControlBots",
 	Size = UDim2.fromOffset(580, 460),
 	Theme = "Boost Dark",
